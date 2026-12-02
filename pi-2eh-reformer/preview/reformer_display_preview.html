@@ -1,0 +1,352 @@
+<title>2EH Reformer Overview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap">
+<style>
+/* Layout: PI Vision-style display chrome (app bar, canvas, time bar) wrapping an ISA-101 grey HMI canvas.
+   Deliberately single dark theme: control-room display. Colour only signals abnormal state. */
+:root{
+  color-scheme: dark;
+  --bg:#121619; --chrome:#1a1f24; --panel:#1b2127; --panel2:#222930; --line:#323b45;
+  --fg:#d3dbe3; --muted:#8a98a6; --value:#eef3f7; --pipe:#6f7d8a;
+  --accent:#58a6d6; --s2:#c9a3e6; --s3:#7cc7b2; --s4:#e6c07b; --s5:#e38fa8;
+  --warn:#e3a33b; --alarm:#e5534b; --warnbg:rgba(227,163,59,.18); --alarmbg:rgba(229,83,75,.22);
+  --sans:"IBM Plex Sans Condensed","Arial Narrow",Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;margin:0}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px 20px;max-width:1440px;margin:0 auto;display:grid;gap:12px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.45;border:1px dashed var(--line);padding:8px 12px;border-radius:4px}
+.note b{color:var(--fg);font-weight:600}
+
+/* app bar */
+.appbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;background:var(--chrome);border:1px solid var(--line);border-radius:4px;padding:8px 12px}
+.crumb{color:var(--muted);font-size:13px}
+.crumb b{color:var(--value);font-weight:600;font-size:16px;margin-left:4px}
+.spacer{flex:1}
+.asset{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.asset select{background:var(--panel2);color:var(--value);border:1px solid var(--line);border-radius:3px;font:500 14px var(--sans);padding:5px 8px}
+.asset select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.live{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--s3)}
+@media (prefers-reduced-motion:no-preference){.dot{animation:pulse 2s infinite}@keyframes pulse{50%{opacity:.35}}}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;display:grid;gap:2px;position:relative}
+.kpi .l{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi .v{font:500 26px var(--mono);color:var(--value);font-variant-numeric:tabular-nums}
+.kpi .v small{font:400 12px var(--sans);color:var(--muted);margin-left:4px}
+.kpi .lim{font:12px var(--mono);color:var(--muted)}
+.kpi.warn{border-color:var(--warn);background:linear-gradient(var(--warnbg),var(--warnbg)),var(--panel)}
+.kpi.alarm{border-color:var(--alarm);background:linear-gradient(var(--alarmbg),var(--alarmbg)),var(--panel)}
+.kpi.warn .v{color:var(--warn)} .kpi.alarm .v{color:var(--alarm)}
+
+/* main grid */
+.main{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:12px}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px;min-width:0}
+.card h3{margin:0 0 8px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.card h3 span{text-transform:none;letter-spacing:0;font-weight:400}
+.scroll{overflow-x:auto}
+.pfd{display:block;width:100%;min-width:640px;height:auto}
+.side{display:grid;gap:12px;align-content:start}
+
+/* svg classes */
+.pfd text{font-family:var(--sans);fill:var(--muted);font-size:11px}
+.pfd .tv{font-family:var(--mono);fill:var(--value);font-size:12.5px;font-weight:500}
+.pfd .tu{fill:var(--muted);font-size:10px}
+.pfd .box{fill:var(--panel2);stroke:var(--line)}
+.pfd .tagbg{fill:#161b20;stroke:var(--line)}
+.pfd .tagbg.warn{fill:var(--warnbg);stroke:var(--warn)} .pfd .tagbg.alarm{fill:var(--alarmbg);stroke:var(--alarm)}
+.pfd .tv.warn{fill:var(--warn)} .pfd .tv.alarm{fill:var(--alarm)}
+.pipe{stroke:var(--pipe);stroke-width:2.5;fill:none}
+.equip{fill:#262e36;stroke:#5b6874;stroke-width:1.5}
+.tube{stroke:#8d9aa6;stroke-width:4;stroke-linecap:round}
+.tube.warn{stroke:var(--warn)} .tube.alarm{stroke:var(--alarm)}
+.flame{fill:#b9743a;opacity:.75}
+.lbl{font-size:10.5px!important;letter-spacing:.06em;text-transform:uppercase}
+
+/* tube skin bars */
+.bars{display:grid;gap:9px}
+.bar{display:grid;grid-template-columns:52px 1fr 64px;align-items:center;gap:8px;font-size:13px}
+.track{position:relative;height:16px;background:#151a1f;border:1px solid var(--line);border-radius:2px}
+.fill{position:absolute;inset:0 auto 0 0;background:#7f8d99;transition:width .6s}
+.fill.warn{background:var(--warn)} .fill.alarm{background:var(--alarm)}
+.hi{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--alarm)}
+.bv{font:500 13px var(--mono);text-align:right;font-variant-numeric:tabular-nums;color:var(--value)}
+.bv.warn{color:var(--warn)} .bv.alarm{color:var(--alarm)}
+.scale{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted);margin-left:60px;margin-right:72px}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:4px 2px;border-bottom:1px solid #262e36}
+td.n{font-family:var(--mono);text-align:right;color:var(--value);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.u{color:var(--muted);font-size:12px;width:52px;padding-left:6px}
+td.n.warn{color:var(--warn)} td.n.alarm{color:var(--alarm)}
+tr:last-child td{border-bottom:0}
+
+/* trends */
+.trends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.trends{grid-template-columns:minmax(0,1fr)}}
+.trend svg{display:block;width:100%;height:auto}
+.trend .ax{font:10.5px var(--mono);fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
+.legend b{font:500 12px var(--mono);color:var(--value);margin-left:4px;font-weight:500}
+
+/* time bar */
+.timebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--chrome);border:1px solid var(--line);border-radius:4px;padding:8px 12px;font:12.5px var(--mono);color:var(--muted)}
+.timebar .t{color:var(--value);background:var(--panel2);border:1px solid var(--line);padding:3px 8px;border-radius:3px}
+.timebar .dur{color:var(--fg);font-family:var(--sans);font-size:13px}
+</style>
+
+<div class="wrap">
+  <div class="note"><b>Preview mockup.</b> This shows how the display in <code>PI_VISION_BUILD.md</code> would look once it is built in PI Vision on the <code>2EH Syngas Reformer</code> AF template. The values are simulated and the limits are placeholders. Switch the asset to see how one asset-relative display serves every reformer. SMR-02 has a tube-wall temperature alarm and low O2.</div>
+
+  <header class="appbar">
+    <div class="crumb">Displays / Reformer / <b>2EH Reformer Overview</b></div>
+    <div class="spacer"></div>
+    <label class="asset" for="asset">Asset
+      <select id="asset"><option>SMR-01</option><option>SMR-02</option></select>
+    </label>
+    <div class="live"><span class="dot"></span><span id="clock">--:--:--</span></div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <div class="main">
+    <section class="card">
+      <h3>Process overview <span>Template: 2EH Syngas Reformer</span></h3>
+      <div class="scroll">
+      <svg class="pfd" viewBox="0 0 820 390" role="img" aria-label="Reformer process schematic with live values">
+        <!-- feed lines -->
+        <path class="pipe" d="M10 92 H120"/>
+        <rect class="equip" x="120" y="70" width="40" height="64" rx="18"/>
+        <text x="140" y="148" text-anchor="middle" class="lbl">ZnO</text>
+        <path class="pipe" d="M160 92 H190 V180"/>
+        <path class="pipe" d="M10 210 H190"/>
+        <path class="pipe" d="M190 180 V210 V238 H222"/>
+        <text x="12" y="84" class="lbl">Natural gas</text>
+        <text x="12" y="202" class="lbl">Process steam</text>
+
+        <!-- radiant box -->
+        <rect class="equip" x="222" y="40" width="290" height="268" rx="2"/>
+        <text x="367" y="33" text-anchor="middle" class="lbl">Radiant section</text>
+        <g id="burners"></g>
+        <g id="tubes"></g>
+        <path class="pipe" d="M240 308 V324 H494 V308"/>
+        <path class="pipe" d="M494 324 H560 V350 H580"/>
+
+        <!-- flue to convection -->
+        <path class="pipe" style="stroke-dasharray:5 4" d="M512 270 H540 V230 H566"/>
+        <rect class="equip" x="566" y="70" width="96" height="190" rx="2"/>
+        <text x="614" y="92" text-anchor="middle" class="lbl">Convection</text>
+        <rect class="equip" x="598" y="10" width="32" height="60"/>
+        <text x="636" y="22" class="lbl">Stack</text>
+        <path class="pipe" style="stroke:#4c5a66" d="M578 110 H650 M578 140 H650 M578 170 H650 M578 200 H650"/>
+
+        <!-- WHB + drum -->
+        <rect class="equip" x="580" y="332" width="110" height="36" rx="16"/>
+        <text x="635" y="384" text-anchor="middle" class="lbl">Waste heat boiler</text>
+        <path class="pipe" d="M690 350 H812"/>
+        <path d="M802 344 L812 350 L802 356" class="pipe"/>
+        <rect class="equip" x="690" y="90" width="118" height="34" rx="17"/>
+        <text x="749" y="84" text-anchor="middle" class="lbl">Steam drum</text>
+        <path class="pipe" style="stroke:#4c5a66" d="M720 124 V332 M780 124 V280"/>
+
+        <g id="pfdtags"></g>
+      </svg>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="card">
+        <h3>Tube skin temperature <span>°C · Hi limit marked</span></h3>
+        <div class="bars" id="bars"></div>
+        <div class="scale"><span>800</span><span>850</span><span>900</span><span>950</span></div>
+      </section>
+      <section class="card">
+        <h3>Firing <span>Category table</span></h3>
+        <table id="t-firing"></table>
+      </section>
+      <section class="card">
+        <h3>Syngas <span>Category table</span></h3>
+        <table id="t-syngas"></table>
+      </section>
+    </div>
+  </div>
+
+  <section class="trends" id="trends"></section>
+
+  <footer class="timebar">
+    <span class="t" id="tstart">*-8h</span><span class="dur">8 hours</span><span class="t" id="tend">*</span>
+    <span class="spacer"></span><span>Start: *-8h · End: * (now) · Updates every 5 s</span>
+  </footer>
+</div>
+
+<script>
+// Attribute metadata mirrors tags.csv / reformer_af_template.xml
+const META = {
+ "NG Feed Flow":{u:"Nm3/h",d:0}, "Process Steam Flow":{u:"kg/h",d:0}, "Feed Inlet Pressure":{u:"barg",d:1},
+ "Desulfurizer Outlet Temp":{u:"°C",d:0}, "Mixed Feed Temp":{u:"°C",d:0},
+ "Reformer Outlet Temp":{u:"°C",d:1,lo:840,hi:880}, "Reformer Outlet Pressure":{u:"barg",d:1},
+ "Catalyst dP":{u:"bar",d:2,hi:1.5},
+ "Tube Skin Temp Row A":{u:"°C",d:0,hi:920}, "Tube Skin Temp Row B":{u:"°C",d:0,hi:920},
+ "Tube Skin Temp Row C":{u:"°C",d:0,hi:920}, "Tube Skin Temp Row D":{u:"°C",d:0,hi:920},
+ "Arch Temp":{u:"°C",d:0,hi:1050}, "Bridgewall Temp":{u:"°C",d:0,hi:1000},
+ "Firebox Draft":{u:"mmH2O",d:1,lo:-15,hi:-3}, "Flue Gas O2":{u:"%",d:2,lo:1.5,hi:3.5},
+ "Flue Gas CO":{u:"ppm",d:0,hi:100}, "Fuel Gas Flow":{u:"Nm3/h",d:0}, "Fuel Gas Pressure":{u:"barg",d:2,lo:0.3},
+ "Combustion Air Flow":{u:"Nm3/h",d:0}, "Stack Temp":{u:"°C",d:0}, "Steam Drum Pressure":{u:"barg",d:1},
+ "Steam Drum Level":{u:"%",d:1,lo:30,hi:70}, "BFW Flow":{u:"kg/h",d:0}, "Superheated Steam Temp":{u:"°C",d:0},
+ "Syngas Flow":{u:"Nm3/h",d:0}, "Syngas H2":{u:"mol%",d:2}, "Syngas CO":{u:"mol%",d:2},
+ "Syngas CO2":{u:"mol%",d:2}, "Methane Slip":{u:"mol%",d:2,hi:4.0},
+ "Steam to Carbon Ratio":{u:"mol/mol",d:2,lo:2.0}, "H2 to CO Ratio":{u:"mol/mol",d:2},
+};
+const TUBES = ["A","B","C","D"].map(r=>"Tube Skin Temp Row "+r);
+const BASE = {
+ "SMR-01":{"NG Feed Flow":9800,"Process Steam Flow":21000,"Feed Inlet Pressure":30.2,"Desulfurizer Outlet Temp":372,
+  "Mixed Feed Temp":522,"Reformer Outlet Temp":862,"Reformer Outlet Pressure":22.4,"Catalyst dP":1.08,
+  "Tube Skin Temp Row A":893,"Tube Skin Temp Row B":901,"Tube Skin Temp Row C":906,"Tube Skin Temp Row D":888,
+  "Arch Temp":1012,"Bridgewall Temp":978,"Firebox Draft":-8.2,"Flue Gas O2":2.4,"Flue Gas CO":32,
+  "Fuel Gas Flow":2620,"Fuel Gas Pressure":0.92,"Combustion Air Flow":30500,"Stack Temp":158,
+  "Steam Drum Pressure":42.1,"Steam Drum Level":51,"BFW Flow":25200,"Superheated Steam Temp":401,
+  "Syngas Flow":26400,"Syngas H2":60.2,"Syngas CO":31.1,"Syngas CO2":5.2,"Methane Slip":3.1},
+};
+BASE["SMR-02"] = Object.assign({},BASE["SMR-01"],{"NG Feed Flow":10400,"Process Steam Flow":21300,
+  "Tube Skin Temp Row B":912,"Tube Skin Temp Row C":926,"Reformer Outlet Temp":871,"Flue Gas O2":1.32,
+  "Flue Gas CO":88,"Arch Temp":1038,"Methane Slip":2.6,"Fuel Gas Flow":2890,"Catalyst dP":1.31});
+const NOISE = a => (BASE["SMR-01"][a]||1)*({"Flue Gas CO":.08,"Firebox Draft":.04,"Steam Drum Level":.02}[a]||.004);
+
+const N = 97; // 8 h at 5-min resolution
+let seed = 7; const rnd = ()=>((seed = (seed*16807)%2147483647)/2147483647);
+const hist = {};
+function walk(asset){
+  const h = {};
+  for(const a in BASE[asset]){
+    const b = BASE[asset][a], s = NOISE(a); let x = b; h[a]=[];
+    for(let i=0;i<N;i++){ x += (b-x)*.15 + (rnd()-.5)*2*s; h[a].push(x); }
+  }
+  derive(h); return h;
+}
+function derive(h){
+  const cn = 1.05; h["Steam to Carbon Ratio"]=[]; h["H2 to CO Ratio"]=[];
+  for(let i=0;i<N;i++){
+    h["Steam to Carbon Ratio"].push((h["Process Steam Flow"][i]/18.015)/(h["NG Feed Flow"][i]/22.414*cn));
+    h["H2 to CO Ratio"].push(h["Syngas H2"][i]/h["Syngas CO"][i]);
+  }
+}
+for(const a of Object.keys(BASE)) hist[a]=walk(a);
+function tick(){
+  for(const asset in hist){
+    const h = hist[asset];
+    for(const a in BASE[asset]){ const b=BASE[asset][a], arr=h[a], x=arr[N-1]; arr.shift(); arr.push(x+(b-x)*.15+(rnd()-.5)*2*NOISE(a)); }
+    for(const k of ["Steam to Carbon Ratio","H2 to CO Ratio"]) h[k].shift();
+    const i=N-1, cn=1.05;
+    h["Steam to Carbon Ratio"].push((h["Process Steam Flow"][i]/18.015)/(h["NG Feed Flow"][i]/22.414*cn));
+    h["H2 to CO Ratio"].push(h["Syngas H2"][i]/h["Syngas CO"][i]);
+  }
+}
+
+let asset = "SMR-01";
+const cur = a => hist[asset][a][N-1];
+const fmt = (a,v=cur(a)) => v.toLocaleString("en-US",{minimumFractionDigits:META[a].d,maximumFractionDigits:META[a].d});
+function state(a,v=cur(a)){
+  const m = META[a];
+  if((m.hi!==undefined && v>m.hi) || (m.lo!==undefined && v<m.lo)) return "alarm";
+  if(TUBES.includes(a) && v>m.hi-15) return "warn";
+  return "";
+}
+
+// KPI strip
+const KPI = ["Steam to Carbon Ratio","H2 to CO Ratio","Methane Slip","Reformer Outlet Temp","MAX_TMT","Flue Gas O2"];
+function renderKpis(){
+  document.getElementById("kpis").innerHTML = KPI.map(k=>{
+    let a=k, v, label=k, lim;
+    if(k==="MAX_TMT"){ a = TUBES.reduce((m,t)=>cur(t)>cur(m)?t:m); v=cur(a); label="Max tube skin ("+a.slice(-5)+")"; }
+    else v=cur(a);
+    const m=META[a], st=state(a,v);
+    lim=[m.lo!==undefined?"Lo "+m.lo:"", m.hi!==undefined?"Hi "+m.hi:""].filter(Boolean).join(" · ")||"No limits";
+    return `<div class="kpi ${st}"><span class="l">${label}</span><span class="v">${fmt(a,v)}<small>${m.u}</small></span><span class="lim">${lim}</span></div>`;
+  }).join("");
+}
+
+// PFD
+const tubesG=document.getElementById("tubes"), burnG=document.getElementById("burners");
+const tubeX=[]; for(let i=0;i<8;i++) tubeX.push(250+i*33.5);
+burnG.innerHTML = tubeX.slice(0,7).map(x=>`<path class="flame" d="M${x+11.5} 46 L${x+22} 46 L${x+16.75} 74 Z"/>`).join("");
+const TAGS = [ // [attribute, x, y, label]
+ ["NG Feed Flow",16,112,"NG feed"],["Feed Inlet Pressure",16,150,"Feed P"],["Desulfurizer Outlet Temp",124,180,"ZnO out"],
+ ["Process Steam Flow",16,232,"Steam"],["Steam to Carbon Ratio",16,272,"S/C ratio"],["Mixed Feed Temp",120,272,"Mixed feed"],
+ ["Arch Temp",310,84,"Arch"],["Bridgewall Temp",420,272,"Bridgewall"],["Firebox Draft",420,84,"Draft"],
+ ["Reformer Outlet Temp",250,336,"Outlet T"],["Reformer Outlet Pressure",360,336,"Outlet P"],["Catalyst dP",460,368,"Cat. dP"],
+ ["Flue Gas O2",580,300,"Flue gas O2"],["Stack Temp",680,26,"Stack T"],["Steam Drum Pressure",690,138,"Drum P"],
+ ["Steam Drum Level",690,174,"Drum level"],["Superheated Steam Temp",690,210,"SH steam"],["Syngas Flow",700,262,"Syngas"],
+ ["Methane Slip",700,298,"CH4 slip"],
+];
+function renderPfd(){
+  tubesG.innerHTML = tubeX.map((x,i)=>{ const t=TUBES[Math.floor(i/2)], st=state(t);
+    return `<line class="tube ${st}" x1="${x+16.75}" y1="92" x2="${x+16.75}" y2="300"/>`;}).join("") +
+    TUBES.map((t,r)=>`<text x="${tubeX[r*2]+33.5}" y="${200}" text-anchor="middle" class="lbl" style="fill:var(--fg)">${t.slice(-1)}</text>`).join("");
+  document.getElementById("pfdtags").innerHTML = TAGS.map(([a,x,y,l])=>{
+    const st=state(a), w=96;
+    return `<g><text x="${x}" y="${y-4}" class="lbl">${l}</text><rect class="tagbg ${st}" x="${x}" y="${y}" width="${w}" height="20" rx="2"/>
+      <text class="tv ${st}" x="${x+6}" y="${y+14.5}">${fmt(a)}</text><text class="tu" x="${x+w-4}" y="${y+14}" text-anchor="end">${META[a].u}</text></g>`;
+  }).join("");
+}
+
+// Tube skin bars
+function renderBars(){
+  const lo=800, hiS=950, pct=v=>Math.max(0,Math.min(100,(v-lo)/(hiS-lo)*100));
+  document.getElementById("bars").innerHTML = TUBES.map(t=>{ const v=cur(t), st=state(t);
+    return `<div class="bar"><span>Row ${t.slice(-1)}</span><div class="track"><div class="fill ${st}" style="width:${pct(v)}%"></div><div class="hi" style="left:${pct(META[t].hi)}%" title="Hi ${META[t].hi}"></div></div><span class="bv ${st}">${fmt(t)} °C</span></div>`;}).join("");
+}
+
+// Category tables
+const CAT = {"t-firing":["Flue Gas O2","Flue Gas CO","Firebox Draft","Fuel Gas Flow","Fuel Gas Pressure","Combustion Air Flow"],
+             "t-syngas":["Syngas Flow","Syngas H2","Syngas CO","Syngas CO2","Methane Slip","H2 to CO Ratio"]};
+function renderTables(){
+  for(const id in CAT) document.getElementById(id).innerHTML = CAT[id].map(a=>
+    `<tr><td>${a}</td><td class="n ${state(a)}">${fmt(a)}</td><td class="u">${META[a].u}</td></tr>`).join("");
+}
+
+// Trends
+const COLORS=["var(--accent)","var(--s2)","var(--s3)","var(--s4)","var(--s5)"];
+const TRENDS=[
+ {t:"Outlet & tube skin temperatures",s:["Reformer Outlet Temp",...TUBES],lim:920,u:"°C"},
+ {t:"Steam to carbon ratio",s:["Steam to Carbon Ratio"],lim:2.0,u:"mol/mol"},
+ {t:"Flue gas O2",s:["Flue Gas O2"],lim:[1.5,3.5],u:"%"},
+ {t:"H2/CO ratio & methane slip",s:["H2 to CO Ratio","Methane Slip"],lim:4.0,u:"mixed"},
+];
+function renderTrends(){
+  const W=560,H=200,L=46,R=10,T=10,B=24, now=new Date();
+  document.getElementById("trends").innerHTML = TRENDS.map(tr=>{
+    const all=tr.s.flatMap(a=>hist[asset][a]), lims=[].concat(tr.lim);
+    let mn=Math.min(...all,...lims), mx=Math.max(...all,...lims); const pad=(mx-mn)*.08||1; mn-=pad; mx+=pad;
+    const X=i=>L+(W-L-R)*i/(N-1), Y=v=>T+(H-T-B)*(1-(v-mn)/(mx-mn));
+    const ticks=[0,1,2,3,4].map(k=>mn+(mx-mn)*k/4);
+    const grid=ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a323a"/><text class="ax" x="${L-6}" y="${Y(v)+3.5}" text-anchor="end">${v.toFixed(mx-mn<10?2:0)}</text>`).join("");
+    const xt=[0,2,4,6,8].map(h=>{const i=h*12, d=new Date(now-(8-h)*3600e3);
+      return `<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="${h===0?"start":h===8?"end":"middle"}">${d.toTimeString().slice(0,5)}</text>`;}).join("");
+    const limL=lims.map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--alarm)" stroke-dasharray="6 4" stroke-width="1.2"/>`).join("");
+    const paths=tr.s.map((a,j)=>{const d=hist[asset][a].map((v,i)=>(i?"L":"M")+X(i).toFixed(1)+" "+Y(v).toFixed(1)).join("");
+      const last=hist[asset][a][N-1];
+      return `<path d="${d}" fill="none" stroke="${COLORS[j]}" stroke-width="1.6"/><circle cx="${X(N-1)}" cy="${Y(last)}" r="3" fill="${COLORS[j]}"/>`;}).join("");
+    const leg=tr.s.map((a,j)=>`<span><i style="background:${COLORS[j]}"></i>${a.replace("Tube Skin Temp ","TMT ")}<b>${fmt(a)}</b></span>`).join("")+
+      `<span><i style="background:var(--alarm)"></i>Limit</span>`;
+    return `<section class="card trend"><h3>${tr.t}<span>8 h</span></h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${tr.t} trend">${grid}${limL}${paths}${xt}</svg><div class="legend">${leg}</div></section>`;
+  }).join("");
+}
+
+function renderClock(){
+  const now=new Date(), s=new Date(now-8*3600e3), f=d=>d.toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+  document.getElementById("clock").textContent=now.toTimeString().slice(0,8);
+  document.getElementById("tstart").textContent=f(s); document.getElementById("tend").textContent=f(now);
+}
+function render(){renderKpis();renderPfd();renderBars();renderTables();renderTrends();renderClock();}
+document.getElementById("asset").addEventListener("change",e=>{asset=e.target.value;render();});
+render();
+setInterval(()=>{tick();render();},5000);
+setInterval(renderClock,1000);
+</script>
