@@ -1,0 +1,31 @@
+Attribute,Category,UOM,TagSuffix,LoLimit,HiLimit,Description,Key
+NG Feed Flow,Feed & Steam,Nm3/h,FI-101.PV,,,Natural gas feed to reformer,Y
+Process Steam Flow,Feed & Steam,kg/h,FI-102.PV,,,Process steam to mixed feed,Y
+Feed Inlet Pressure,Feed & Steam,barg,PI-101.PV,,,NG feed pressure upstream of desulfurizer,
+Desulfurizer Outlet Temp,Feed & Steam,degC,TI-102.PV,,,ZnO bed outlet temperature,
+Mixed Feed Temp,Feed & Steam,degC,TI-103.PV,,,Mixed feed to radiant section (after preheat coil),Y
+Reformer Outlet Temp,Radiant,degC,TI-201.PV,840,880,Process gas at reformer outlet header,Y
+Reformer Outlet Pressure,Radiant,barg,PI-201.PV,,,Outlet header pressure,
+Catalyst dP,Radiant,bar,PDI-202.PV,,1.5,Pressure drop across catalyst tubes,Y
+Tube Skin Temp Row A,Radiant,degC,TI-211.PV,,920,Tube metal temperature row A,Y
+Tube Skin Temp Row B,Radiant,degC,TI-212.PV,,920,Tube metal temperature row B,Y
+Tube Skin Temp Row C,Radiant,degC,TI-213.PV,,920,Tube metal temperature row C,Y
+Tube Skin Temp Row D,Radiant,degC,TI-214.PV,,920,Tube metal temperature row D,Y
+Arch Temp,Radiant,degC,TI-220.PV,,1050,Firebox arch temperature,Y
+Bridgewall Temp,Radiant,degC,TI-221.PV,,1000,Flue gas at radiant exit,
+Firebox Draft,Firing,mmH2O,PI-230.PV,-15,-3,Arch draft (negative pressure),Y
+Flue Gas O2,Firing,%,AI-231.PV,1.5,3.5,Excess O2 at radiant exit,Y
+Flue Gas CO,Firing,ppm,AI-232.PV,,100,CO in flue gas (incomplete combustion),Y
+Fuel Gas Flow,Firing,Nm3/h,FI-240.PV,,,Fuel gas to burners,Y
+Fuel Gas Pressure,Firing,barg,PI-240.PV,0.3,,Burner header pressure,
+Combustion Air Flow,Firing,Nm3/h,FI-241.PV,,,Combustion air (FD fan),
+Stack Temp,Convection & WHB,degC,TI-250.PV,,,Flue gas to stack,Y
+Steam Drum Pressure,Convection & WHB,barg,PI-260.PV,,,Waste heat steam drum pressure,
+Steam Drum Level,Convection & WHB,%,LI-260.PV,30,70,Waste heat steam drum level,Y
+BFW Flow,Convection & WHB,kg/h,FI-261.PV,,,Boiler feed water to drum,
+Superheated Steam Temp,Convection & WHB,degC,TI-262.PV,,,Steam superheater outlet,
+Syngas Flow,Syngas,Nm3/h,FI-301.PV,,,Syngas to oxo unit,Y
+Syngas H2,Syngas,mol%,AI-301.PV,,,Dry-basis H2,Y
+Syngas CO,Syngas,mol%,AI-302.PV,,,Dry-basis CO,Y
+Syngas CO2,Syngas,mol%,AI-303.PV,,,Dry-basis CO2,
+Methane Slip,Syngas,mol%,AI-304.PV,,4.0,Dry-basis CH4 at reformer outlet,Y

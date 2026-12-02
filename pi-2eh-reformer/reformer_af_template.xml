@@ -1,0 +1,460 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AF xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" SchemaVersion="2.0">
+  <AFAttributeCategory>
+    <Name>Calculated</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Configuration</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Convection &amp; WHB</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Feed &amp; Steam</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Firing</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Radiant</Name>
+  </AFAttributeCategory>
+  <AFAttributeCategory>
+    <Name>Syngas</Name>
+  </AFAttributeCategory>
+  <AFElementTemplate>
+    <Name>2EH Syngas Reformer</Name>
+    <Description>Steam methane reformer producing CO/H2 syngas for the 2-EH (oxo) unit</Description>
+    <AllowElementToExtend>true</AllowElementToExtend>
+    <InstanceType>Element</InstanceType>
+    <AFAttributeTemplate>
+      <Name>Tag Prefix</Name>
+      <Description>Prepended to every tag suffix. Leave empty if TagSuffix holds full tag names.</Description>
+      <IsConfigurationItem>true</IsConfigurationItem>
+      <Type>String</Type>
+      <DefaultValue type="String"></DefaultValue>
+      <AFAttributeCategoryRef>Configuration</AFAttributeCategoryRef>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Feed Carbon Number</Name>
+      <Description>Average carbon atoms per molecule of NG feed (from feed analysis)</Description>
+      <IsConfigurationItem>true</IsConfigurationItem>
+      <Type>Double</Type>
+      <DefaultValue type="Double">1.05</DefaultValue>
+      <AFAttributeCategoryRef>Configuration</AFAttributeCategoryRef>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>NG Feed Flow</Name>
+      <Description>Natural gas feed to reformer [Nm3/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-101.PV</ConfigString>
+      <AFAttributeCategoryRef>Feed &amp; Steam</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Process Steam Flow</Name>
+      <Description>Process steam to mixed feed [kg/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-102.PV</ConfigString>
+      <AFAttributeCategoryRef>Feed &amp; Steam</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Feed Inlet Pressure</Name>
+      <Description>NG feed pressure upstream of desulfurizer [barg]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PI-101.PV</ConfigString>
+      <AFAttributeCategoryRef>Feed &amp; Steam</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Desulfurizer Outlet Temp</Name>
+      <Description>ZnO bed outlet temperature [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-102.PV</ConfigString>
+      <AFAttributeCategoryRef>Feed &amp; Steam</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Mixed Feed Temp</Name>
+      <Description>Mixed feed to radiant section (after preheat coil) [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-103.PV</ConfigString>
+      <AFAttributeCategoryRef>Feed &amp; Steam</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Reformer Outlet Temp</Name>
+      <Description>Process gas at reformer outlet header [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-201.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">840</DefaultValue>
+      </AFAttributeTemplate>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">880</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Reformer Outlet Pressure</Name>
+      <Description>Outlet header pressure [barg]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PI-201.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Catalyst dP</Name>
+      <Description>Pressure drop across catalyst tubes [bar]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PDI-202.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">1.5</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Tube Skin Temp Row A</Name>
+      <Description>Tube metal temperature row A [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-211.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">920</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Tube Skin Temp Row B</Name>
+      <Description>Tube metal temperature row B [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-212.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">920</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Tube Skin Temp Row C</Name>
+      <Description>Tube metal temperature row C [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-213.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">920</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Tube Skin Temp Row D</Name>
+      <Description>Tube metal temperature row D [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-214.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">920</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Arch Temp</Name>
+      <Description>Firebox arch temperature [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-220.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">1050</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Bridgewall Temp</Name>
+      <Description>Flue gas at radiant exit [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-221.PV</ConfigString>
+      <AFAttributeCategoryRef>Radiant</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">1000</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Firebox Draft</Name>
+      <Description>Arch draft (negative pressure) [mmH2O]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PI-230.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">-15</DefaultValue>
+      </AFAttributeTemplate>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">-3</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Flue Gas O2</Name>
+      <Description>Excess O2 at radiant exit [%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-231.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">1.5</DefaultValue>
+      </AFAttributeTemplate>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">3.5</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Flue Gas CO</Name>
+      <Description>CO in flue gas (incomplete combustion) [ppm]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-232.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">100</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Fuel Gas Flow</Name>
+      <Description>Fuel gas to burners [Nm3/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-240.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Fuel Gas Pressure</Name>
+      <Description>Burner header pressure [barg]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PI-240.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">0.3</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Combustion Air Flow</Name>
+      <Description>Combustion air (FD fan) [Nm3/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-241.PV</ConfigString>
+      <AFAttributeCategoryRef>Firing</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Stack Temp</Name>
+      <Description>Flue gas to stack [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-250.PV</ConfigString>
+      <AFAttributeCategoryRef>Convection &amp; WHB</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Steam Drum Pressure</Name>
+      <Description>Waste heat steam drum pressure [barg]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%PI-260.PV</ConfigString>
+      <AFAttributeCategoryRef>Convection &amp; WHB</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Steam Drum Level</Name>
+      <Description>Waste heat steam drum level [%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%LI-260.PV</ConfigString>
+      <AFAttributeCategoryRef>Convection &amp; WHB</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">30</DefaultValue>
+      </AFAttributeTemplate>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">70</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>BFW Flow</Name>
+      <Description>Boiler feed water to drum [kg/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-261.PV</ConfigString>
+      <AFAttributeCategoryRef>Convection &amp; WHB</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Superheated Steam Temp</Name>
+      <Description>Steam superheater outlet [degC]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%TI-262.PV</ConfigString>
+      <AFAttributeCategoryRef>Convection &amp; WHB</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Syngas Flow</Name>
+      <Description>Syngas to oxo unit [Nm3/h]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%FI-301.PV</ConfigString>
+      <AFAttributeCategoryRef>Syngas</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Syngas H2</Name>
+      <Description>Dry-basis H2 [mol%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-301.PV</ConfigString>
+      <AFAttributeCategoryRef>Syngas</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Syngas CO</Name>
+      <Description>Dry-basis CO [mol%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-302.PV</ConfigString>
+      <AFAttributeCategoryRef>Syngas</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Syngas CO2</Name>
+      <Description>Dry-basis CO2 [mol%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-303.PV</ConfigString>
+      <AFAttributeCategoryRef>Syngas</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Methane Slip</Name>
+      <Description>Dry-basis CH4 at reformer outlet [mol%]</Description>
+      <Type>Double</Type>
+      <DataReference>PI Point</DataReference>
+      <ConfigString>\\%Server%\%@Tag Prefix%AI-304.PV</ConfigString>
+      <AFAttributeCategoryRef>Syngas</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Hi</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitHi</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">4.0</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>Steam to Carbon Ratio</Name>
+      <Description>Molar S/C = (steam kg/h / 18.015) / (NG Nm3/h / 22.414 * carbon number) [mol/mol]</Description>
+      <Type>Double</Type>
+      <DataReference>Formula</DataReference>
+      <ConfigString>A=Process Steam Flow;B=NG Feed Flow;C=Feed Carbon Number;[(A/18.015)/(B/22.414*C)]</ConfigString>
+      <AFAttributeCategoryRef>Calculated</AFAttributeCategoryRef>
+      <AFAttributeTemplate>
+        <Name>Lo</Name>
+        <IsConfigurationItem>true</IsConfigurationItem>
+        <Trait>LimitLo</Trait>
+        <Type>Double</Type>
+        <DefaultValue type="Double">2.0</DefaultValue>
+      </AFAttributeTemplate>
+    </AFAttributeTemplate>
+    <AFAttributeTemplate>
+      <Name>H2 to CO Ratio</Name>
+      <Description>Syngas H2/CO molar ratio (dry basis) [mol/mol]</Description>
+      <Type>Double</Type>
+      <DataReference>Formula</DataReference>
+      <ConfigString>A=Syngas H2;B=Syngas CO;[A/B]</ConfigString>
+      <AFAttributeCategoryRef>Calculated</AFAttributeCategoryRef>
+
+    </AFAttributeTemplate>
+  </AFElementTemplate>
+  <AFElement>
+    <Name>SMR-01</Name>
+    <Template>2EH Syngas Reformer</Template>
+    <AFAttribute>
+      <Name>Tag Prefix</Name>
+      <Value type="String"></Value>
+    </AFAttribute>
+  </AFElement>
+</AF>
