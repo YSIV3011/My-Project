@@ -105,3 +105,14 @@ def test_finalize_publishes_the_method_log(tmp_path):
     r = review([idea("AAA")])
     finalize(r, tmp_path, P, today="2026-12-10")
     assert r["method_log"] and r["method_log"][0]["date"]
+
+
+def test_finalize_writes_one_line_and_what_would_change_for_every_stock(tmp_path):
+    falling = dict(idea("FAL"), signals={"trend": {"ma50": 11.0, "ma200": 14.0, "downtrend": True, "turned": False}})
+    r = review([idea("AAA"), falling], positions=[{"ticker": "HLD", "price": 100, "action": "HOLD", "weight": 0.1,
+                                                    "valuation": {"base": 120, "margin_of_safety": 1 / 6}}])
+    finalize(r, tmp_path, P, today="2026-12-10")
+    by = {i["ticker"]: i for i in r["opportunities"] + r["portfolio"]["positions"]}
+    assert by["FAL"]["one_line"].startswith("Watch:") and by["FAL"]["gate"]["kind"] == "watch"
+    assert by["AAA"]["one_line"].startswith("Buy candidate:") and by["AAA"]["would_change"]
+    assert by["HLD"]["one_line"].startswith("Hold:")

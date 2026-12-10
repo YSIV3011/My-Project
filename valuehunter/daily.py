@@ -14,8 +14,9 @@ from datetime import date
 from pathlib import Path
 
 from .config import Profile
+from .explain import one_line, would_change
 from .method_log import METHOD_LOG
-from .plan import conviction, make_plan
+from .plan import conviction, discount_hold, make_plan, trend_hold
 
 RECHECK_DAYS = 7          # re-check news on a stock at least this often
 BIG_MOVE = 0.07           # a price move worth mentioning between reviews
@@ -234,6 +235,25 @@ def scorecard(history: dict) -> dict | None:
             "rows": rows}
 
 
+def explain_all(review: dict, p: Profile) -> None:
+    """Mark which stocks the plan's gates held back, then give every stock its plain sentence."""
+    plan = review.get("plan") or {}
+    gates = {x["ticker"]: {"kind": "held_back", "reason": x.get("reason")} for x in plan.get("held_back") or []}
+    gates.update({x["ticker"]: {"kind": "watch", "reason": x.get("reason")} for x in plan.get("watch") or []})
+    items = [(x, "position") for x in (review.get("portfolio") or {}).get("positions") or []]
+    items += [(x, "idea") for x in review.get("opportunities") or []]
+    for item, kind in items:
+        item.pop("gate", None)
+        if item.get("ticker") in gates:
+            item["gate"] = gates[item["ticker"]]
+        elif kind == "idea":                 # not news-checked yet, so the plan never gated it: apply the same tests
+            short, hold = discount_hold(item), trend_hold(item)
+            if short or hold:
+                item["gate"] = {"kind": "held_back" if short else "watch", "reason": short or hold}
+        item["one_line"] = one_line(item, kind, p)
+        item["would_change"] = would_change(item, kind, p)
+
+
 def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None = None) -> dict:
     today = today or date.today().isoformat()
     state = Path(state_dir)
@@ -243,6 +263,7 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
     rerank(review)
     review["changes"] = changes(review, history, today)
     review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p)
+    explain_all(review, p)
     record(history, review, today)
     track_books(history, review, today)
     review["scorecard"] = scorecard(history)
