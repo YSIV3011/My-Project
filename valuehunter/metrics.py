@@ -231,3 +231,24 @@ def piotroski(f: Fundamentals) -> tuple[int | None, dict]:
     if len(known) < 7:
         return None, detail
     return round(sum(known) * 9 / len(known)), detail
+
+
+def rd_capital(f, life: int = 5) -> dict | None:
+    """Research spending treated as an investment that wears out over `life` years (Damodaran; Arnott,
+    Harvey, Kalesnik & Linnainmaa 2021): the unamortised research "asset" and this year's amortisation.
+    None for companies spending under 3% of revenue on research, or with under two years of figures."""
+    rd = f.annual("rd")
+    if len(rd) < 2:
+        return None
+    by_year = [v for _, v in rd]
+    latest = by_year[-1]
+    revenue = dict(f.annual("revenue")).get(rd[-1][0])
+    if not revenue or revenue <= 0 or latest / revenue < 0.03:
+        return None
+
+    def ago(k: int) -> float:
+        return by_year[-1 - k] if k < len(by_year) else 0.0
+
+    asset = sum(ago(k) * (1 - k / life) for k in range(life))
+    amortization = sum(ago(k) for k in range(1, life + 1)) / life
+    return {"asset": asset, "amortization": amortization, "latest": latest, "share_of_revenue": latest / revenue}

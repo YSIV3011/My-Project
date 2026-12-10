@@ -40,6 +40,7 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
         "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
         "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToAcquireOilAndGasProperty",
     ]),
+    "rd": (DURATION, ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"]),
     "sga": (DURATION, ["SellingGeneralAndAdministrativeExpense", "GeneralAndAdministrativeExpense"]),
     "acquisitions": (DURATION, [
         "PaymentsToAcquireBusinessesNetOfCashAcquired", "PaymentsToAcquireBusinessesGross",

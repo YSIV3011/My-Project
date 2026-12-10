@@ -79,3 +79,19 @@ def test_parent_share_of_consolidated_profit(company):
     f.series["profit_loss"] = {("2025-01-01", "2025-12-31"): 400.0}   # parent keeps 100 of 400
     assert snapshot(f, price=20.0).parent_share == pytest.approx(0.25)
     assert snapshot(company(), price=20.0).parent_share == 1.0
+
+
+def test_research_spending_is_capitalised_over_five_years(company):
+    from valuehunter.metrics import rd_capital
+    flat = rd_capital(company(n_years=6, rd=100))
+    assert flat["asset"] == pytest.approx(300) and flat["amortization"] == pytest.approx(100)
+    rising = rd_capital(company(n_years=5, years={2021: {"rd": 60}, 2022: {"rd": 70}, 2023: {"rd": 80},
+                                                     2024: {"rd": 90}, 2025: {"rd": 100}}))
+    assert rising["amortization"] == pytest.approx((60 + 70 + 80 + 90) / 5)
+    assert rising["latest"] == pytest.approx(100)
+
+
+def test_small_research_budgets_are_left_alone(company):
+    from valuehunter.metrics import rd_capital
+    assert rd_capital(company(n_years=5, rd=5)) is None          # 0.5% of revenue
+    assert rd_capital(company(n_years=1, rd=100)) is None        # one year isn't a history

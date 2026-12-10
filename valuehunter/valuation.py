@@ -6,7 +6,7 @@ from statistics import mean, median
 
 from .config import Profile
 from .facts import Fundamentals
-from .metrics import Snapshot, effective_capex
+from .metrics import Snapshot, effective_capex, rd_capital
 
 
 def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fade_years: int = 5) -> float:
@@ -79,6 +79,7 @@ class Valuation:
     implied_return: float | None = None   # yearly return from today's price if the base case plays out
                                           # (after the owner's dividend withholding)
     dividend_yield: float | None = None
+    rd_adjusted: bool = False             # research spending treated as investment
     special_dividend: bool = False        # the last year's payout included a one-off special dividend
     implied_growth: float | None = None   # 5-year growth today's price needs to earn the hurdle rate
     implied_growth_capped: bool = False
@@ -249,6 +250,16 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
 
     # 1. earnings power: normalised margin x current revenue, no growth
     margins = _margins(f)
+    rd = rd_capital(f)
+    rd_uplift = 0.0
+    if rd and s.revenue:
+        # research is an investment, not a running cost: add back this year's spending, take off the
+        # wear on past years' spending, and count the unamortised research as capital
+        rd_uplift = (rd["latest"] - rd["amortization"]) / s.revenue
+        margins = [m + rd_uplift for m in margins]
+        v.rd_adjusted = True
+        v.notes.append(f"Research spending treated as investment ({rd['share_of_revenue']:.0%} of revenue), "
+                       "written off over 5 years instead of all at once")
     epv_bad = None
     if margins and s.revenue:
         for attr, m in (("epv", mean(margins)), ("epv_low", min(margins))):
@@ -269,6 +280,9 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
     # return on new investment: today's return on capital, blended with the return on capital added lately
     # (a company in the middle of a build-out carries capital that isn't earning yet)
     roic = s.roic
+    if rd and s.ebit is not None and s.equity is not None:
+        invested = s.equity + s.debt - s.cash + rd["asset"]
+        roic = (s.ebit + rd["latest"] - rd["amortization"]) * (1 - p.tax_rate) / invested if invested > 0 else roic
     ronic = None
     if roic is not None and roic > 0:
         inc = s.incremental_roic
@@ -279,7 +293,7 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
     nopat_base = None
     if margins and s.revenue and ronic:
         # base margin: the last three years averaged with the last twelve months (structural gains count half)
-        recent = s.op_margin
+        recent = None if s.op_margin is None else s.op_margin + rd_uplift
         m_base = mean(margins[-3:]) if recent is None else mean([mean(margins[-3:]), recent])
         m_bull = max(margins[-1], m_base, recent or m_base)
         m_bear = (min(margins) + mean(margins)) / 2          # a bad year, not the worst one

@@ -200,3 +200,14 @@ def test_one_off_special_dividend_is_not_counted_as_regular(company):
     assert v.special_dividend is True and any("one-off" in n for n in v.notes)
     steady = company(n_years=4, dividends=10)
     assert regular_dividends(steady) == (10.0, False)
+
+
+def test_rising_research_spending_counts_as_investment(company):
+    years = {y: {"rd": 100 + 25 * i} for i, y in enumerate(range(2021, 2026))}
+    with_rd = company(n_years=5, years=years)
+    plain = company(n_years=5)
+    v = value(with_rd, snapshot(with_rd, price=10.0), P)
+    v0 = value(plain, snapshot(plain, price=10.0), P)
+    assert v.rd_adjusted is True and v0.rd_adjusted is False
+    assert v.base >= v0.base
+    assert any("Research spending treated as investment" in n for n in v.notes)
