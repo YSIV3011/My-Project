@@ -51,3 +51,21 @@ def test_annotate_verdicts_set_aside_opportunities_but_never_holdings(tmp_path):
     assert [o["ticker"] for o in r["opportunities"]] == ["CCC", "DDD"]
     assert r["opportunities"][0]["research_verdict"] == "caution"
     assert r["set_aside"][0]["ticker"] == "BBB" and r["set_aside"][0]["research"] == ["Lost its biggest customer"]
+
+
+def test_last_holdings_keeps_shares_and_cash_but_drops_prices(tmp_path):
+    import json
+    from valuehunter.portfolio import load
+    from valuehunter.sync import last_holdings
+    review = {"portfolio": {"cash": 1500.0, "positions": [
+        {"ticker": "ACME", "shares": 100, "cost": 41.2, "price": 47.85, "account": "IBKR"},
+        {"ticker": "BETA", "shares": 3.5, "cost": None, "price": 10.0, "account": ""}]}}
+    src = tmp_path / "review.json"
+    src.write_text(json.dumps(review))
+    out = tmp_path / "holdings.csv"
+    assert last_holdings(src, out) == 2
+    holdings, cash = load(out)
+    got = {h.ticker: h for h in holdings}
+    assert got["ACME"].shares == 100 and got["ACME"].cost == 41.2 and got["ACME"].price is None
+    assert got["BETA"].shares == 3.5
+    assert cash == 1500.0

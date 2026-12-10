@@ -38,6 +38,24 @@ def write_holdings(docs: list[dict], out: str | Path) -> int:
     return len(docs)
 
 
+def last_holdings(review_path: str | Path, out: str | Path) -> int:
+    """Holdings from a previous review (share counts, cost, cash), without prices, so the engine
+    prices them fresh. The fallback when the broker can't be read: trades since then are missed."""
+    review = json.loads(Path(review_path).read_text())
+    port = review.get("portfolio") or {}
+    rows = [p for p in port.get("positions") or [] if p.get("ticker") and p.get("shares")]
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["ticker", "shares", "cost", "account"])
+        for p in rows:
+            w.writerow([p["ticker"], p["shares"], "" if p.get("cost") is None else p["cost"], p.get("account") or ""])
+        if port.get("cash"):
+            w.writerow(["CASH", round(float(port["cash"]), 2), "", ""])
+    return len(rows)
+
+
 def annotate(review_path: str | Path, notes_path: str | Path) -> int:
     """Attach research to each stock. A ticker maps to a list of notes, or to
     {"verdict": "ok" | "caution" | "set_aside", "notes": [...]}. An opportunity set aside
@@ -87,6 +105,9 @@ def main(argv=None) -> int:
     h = sub.add_parser("holdings")
     h.add_argument("docs")
     h.add_argument("--out", default="portfolio/holdings.csv")
+    lh = sub.add_parser("last-holdings", help="holdings from a previous review, to be priced fresh")
+    lh.add_argument("review")
+    lh.add_argument("--out", default="portfolio/holdings.csv")
     a = sub.add_parser("annotate")
     a.add_argument("review")
     a.add_argument("notes")
@@ -100,6 +121,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "holdings":
         print(f"wrote {write_holdings(read_docs(args.docs), args.out)} holdings to {args.out}")
+    elif args.cmd == "last-holdings":
+        print(f"wrote {last_holdings(args.review, args.out)} holdings (plus cash) to {args.out}; prices will be fetched")
     elif args.cmd == "annotate":
         print(f"added {annotate(args.review, args.notes)} notes")
     elif args.cmd == "research":

@@ -35,9 +35,18 @@ ACME,100,41.20,47.85,IBKR
 CASH,1500,,,IBKR
 ```
 
-Use the position's market price. Cash goes in as a `CASH` row (the amount in `shares`). If the connector is
-not available, fall back to the app's `holdings` collection (`db_list`, `as_file: true`, then
+Use the position's market price. Cash goes in as a `CASH` row (the amount in `shares`).
+
+If the Interactive Brokers tools are not loaded (scheduled runs can start without connectors),
+take the positions from the last review instead: `read_file` the app's `data/review.json`, save
+it as `out/last-review.json`, then `python -m valuehunter.sync last-holdings out/last-review.json`.
+That keeps the share counts, cost and cash and leaves the price blank, so Tiingo prices them
+fresh. Say in the summary that trades since the last review with the broker are not reflected.
+Last resorts: the app's `holdings` collection (`db_list`, `as_file: true`, then
 `python -m valuehunter.sync holdings <file>`), or a CSV the owner uploaded.
+
+If the artifact tools are missing too, run the review anyway without memory, skip publishing,
+and say plainly in the summary that the app was not updated.
 
 ## 3. Run
 
