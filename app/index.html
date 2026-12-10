@@ -56,7 +56,23 @@ button.b.pri{background:var(--yel);color:#0b1433;border-color:var(--yel);font-we
 #dlg .box{max-width:760px;margin:0 auto;background:var(--panel);border-radius:12px;padding:clamp(16px,3vw,28px)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 24px}
 .kv{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px}.kv b{font-variant-numeric:tabular-nums;white-space:nowrap}
-#ai{white-space:pre-wrap;background:#0e1838;border-radius:8px;padding:12px;margin-top:10px;display:none}
+.ai{white-space:pre-wrap;background:#0e1838;border-radius:8px;padding:12px;margin-top:10px;display:none}
+.verdict{background:#0e1838;border-left:4px solid var(--yel);border-radius:8px;padding:12px 14px;margin:12px 0;font-size:17px;font-weight:500}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}.dot.good{background:var(--aq)}.dot.ok{background:var(--ink3)}.dot.bad{background:var(--d2)}
+.kv.x{flex-wrap:wrap}.kv .mean{flex-basis:100%;font-size:12.5px;color:var(--ink3);line-height:1.4;font-weight:400}
+.checks{display:grid;gap:8px;margin:6px 0;padding:0;list-style:none}.checks li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;font-size:15px}
+.vd{font-weight:800;text-align:center}.vd.agree{color:var(--aq)}.vd.disagree{color:var(--d3)}.vd.neutral{color:var(--ink3)}
+.bars{display:grid;gap:5px;margin:8px 0 4px}.bar1{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px}
+.bar1 .tr{position:relative;height:10px}.bar1 .tr i{position:absolute;top:0;bottom:0;border-radius:3px}.bar1 .tr .mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--ink3)}
+.askrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
+.qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.q{font:14px "Red Hat Text",sans-serif;padding:0 12px;min-height:44px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink2);cursor:pointer;text-align:start}
+.gloss dt{font-weight:700;margin-top:10px}.gloss dd{margin:0;color:var(--ink2)}
+.mk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin:12px 0 18px}
+.mk>div{background:var(--panel);border-radius:10px;padding:12px 14px}.mk b{font:800 22px/1.15 "Red Hat Display",sans-serif;display:block;margin:2px 0}
+.up{color:var(--aq)}.down{color:var(--d3)}
+.drv{background:var(--panel);border-radius:10px;padding:14px 16px;margin:8px 0}.drv p{margin:.4em 0}
+.mh{font:800 clamp(22px,2.6vw,28px)/1.15 "Red Hat Display",sans-serif;margin:6px 0 8px;text-wrap:balance}
+.badge{font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;background:var(--yel);color:#0b1433;white-space:nowrap}
 details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 details summary::before{content:"\25B8";margin-right:8px;display:inline-block;transition:transform .15s}details[open]>summary::before{transform:rotate(90deg)}
 .today{display:grid;gap:8px;margin:0;padding:0;list-style:none}.today li{background:var(--panel);border-radius:8px;padding:10px 14px}
@@ -73,7 +89,7 @@ tr[data-t]{cursor:pointer}tr[data-t]:hover td{background:#16224f}
 svg.chart{width:100%;height:190px;display:block;margin:10px 0 4px;overflow:visible}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 24px}
 h4{margin:16px 0 4px;font:800 16px "Red Hat Display",sans-serif}
-@media(max-width:600px){.addrow{grid-template-columns:1fr 1fr}.addrow .wide{grid-column:1/-1}.cell{min-height:104px}.row{grid-template-columns:52px minmax(0,1fr)}.axis{margin-left:62px}
+@media(max-width:600px){.bar1{grid-template-columns:minmax(0,8em) minmax(0,1fr) 4em;font-size:13px}.addrow{grid-template-columns:1fr 1fr}.addrow .wide{grid-column:1/-1}.cell{min-height:104px}.row{grid-template-columns:52px minmax(0,1fr)}.axis{margin-left:62px}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.cell{transition:filter .15s}.cell:hover{filter:brightness(1.12)}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -90,6 +106,10 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   <p class="small">Cell size is the share of your portfolio. Colour is today's price divided by the estimated value.</p>
 </div></header>
 
+<section class="band" id="mband" style="border-top:1px solid var(--line)"><div class="wrap">
+  <h2>Market today</h2><p class="sub" id="msub">Reading the latest brief…</p><div id="market"></div>
+</div></section>
+
 <section class="band" style="background:#0e1838"><div class="wrap">
   <h2>Since the last review</h2><p class="sub" id="todaysub"></p><ul class="today" id="today"></ul>
 </div></section>
@@ -97,6 +117,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <section class="band" id="planband"><div class="wrap">
   <h2>The plan</h2><p class="sub" id="plansub"></p><div class="cmp" id="cmp"></div>
   <table class="stack"><thead><tr><th>Move</th><th>Stock</th><th class="n">Weight</th><th class="n">Amount</th><th class="n">About</th><th>Why</th></tr></thead><tbody id="moves"></tbody></table>
+  <div id="gates"></div>
   <p class="small" id="plannote"></p>
 </div></section>
 
@@ -116,7 +137,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></section>
 
 <section class="band"><div class="wrap">
-  <h2>Track record</h2><p class="sub" id="scsub"></p><div class="cmp" id="sccmp"></div>
+  <h2>Track record</h2><p class="sub" id="scsub"></p><div class="cmp" id="sccmp"></div><div id="books"></div>
   <table class="stack"><thead><tr><th>Idea</th><th>Flagged</th><th>Status</th><th class="n">Return</th><th class="n">S&amp;P 500</th></tr></thead><tbody id="scrows"></tbody></table>
 </div></section>
 
@@ -134,6 +155,8 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <section class="band"><div class="wrap">
   <details><summary>How the verdicts work</summary><div id="rules" class="sub"></div></details>
+  <details><summary>What do these words mean?</summary><dl class="gloss" id="gloss"></dl></details>
+  <details><summary>How the method has changed</summary><p class="small">Every change to the rules, when, why, and the published evidence behind it.</p><ul id="mlog"></ul></details>
   <p class="small" id="foot"></p>
 </div></section>
 
@@ -154,6 +177,66 @@ const findT=t=>(R.portfolio?.positions||[]).find(p=>p.ticker===t)||(R.opportunit
 const isOpp=p=>!(R.portfolio?.positions||[]).includes(p);
 const BINS=[[.6,"c3",1],[.8,"c2",0],[.95,"c1",0],[1.05,"n",0],[1.15,"d1",0],[1.4,"d2",0],[1/0,"d3",1]];
 const tone=r=>{for(const [lim,c,dark] of BINS) if(r<lim) return {c:`var(--${c})`,ink:dark?"#0b1433":"#fff"};return {c:"var(--n)",ink:"#fff"}};
+const GOOD=(a,b)=>x=>!num(x)?null:x>=a?"good":x>=b?"ok":"bad";
+const LOW=(a,b)=>x=>!num(x)?null:x<=a?"good":x<=b?"ok":"bad";
+const CHEAP=(a,b)=>x=>!num(x)||x<=0?null:x<=a?"good":x<=b?"ok":"bad";
+// What each figure means, whether today's value is good, middling or poor, and what that implies.
+const EXPLAIN={
+ mos:{m:"How far today's price is below our middle (base) value; negative means above it.",g:GOOD(.3,0),i:"A bigger discount leaves more room for our estimate to be wrong."},
+ bbb:{m:"Our value of one share if things go badly, as expected, or well."},
+ updown:{m:"Gain if the price reaches our base value, and loss if it falls to our bad case."},
+ ev_ebit:{m:"What the whole business costs (shares plus debt, minus cash) for each $1 of yearly operating profit.",g:CHEAP(8,15),i:"Under 10 is cheap; the average US stock costs about 15 to 20."},
+ oe:{m:"Cash the owners could take out each year without harming the business, as a share of the price.",g:GOOD(.08,.04),i:"Like the rent yield on a property: higher is better."},
+ roic:{m:"Profit the business earns on each $1 invested in it.",g:GOOD(.15,.08),i:"High returns mark a strong business that can grow without much new money."},
+ pe:{m:"Share price for each $1 of yearly profit.",g:CHEAP(12,20),i:"Lower is cheaper, but a low P/E on shrinking profits can be a trap."},
+ fscore:{m:"Nine yes/no tests of whether profit, debt and efficiency are improving.",g:GOOD(7,4),i:"7 or more: getting stronger. 3 or less: getting weaker."},
+ z:{m:"A balance-sheet score that predicts bankruptcy risk.",g:GOOD(2.99,1.81),i:"Under 1.81 is the danger zone, above 3 is safe. Not meaningful for banks and insurers."},
+ nd:{m:"Years of operating cash profit needed to repay the debt; negative means more cash than debt.",g:LOW(1,3),i:"Above 3 makes a company fragile if profits fall."},
+ mcap:{m:"What all the shares are worth together.",i:"Small companies get less attention from analysts: more mispricing, and more risk."},
+ weight:{m:"This holding's share of your portfolio.",g:x=>!num(x)?null:x<=((R?.profile||{}).max_position||.2)+1e-9?"ok":"bad",i:"Capped so that one bad surprise can't sink the portfolio."},
+ irr:{m:"Yearly return if the business does as we expect and the price simply tracks it, after the US dividend tax.",g:GOOD(.10,.07),i:"Compare it with the 10% a year you aim for."},
+ dy:{m:"Yearly dividends as a share of the price, before the US withholding tax."},
+ ig:{m:"How fast profit must grow each year for 5 years for today's price to earn 10% a year.",i:"Far above what the company has achieved means the price is betting on a lot."},
+ growth:{m:"Revenue growth a year over the last 5 years; our base case assumes about this."},
+ ronic:{m:"Profit on each new dollar the company reinvests.",g:GOOD(.15,.10),i:"Growth only adds value when this is above about 10%."},
+ conv:{m:"How strongly the evidence backs the valuation, from 0.3 to 1.1; it scales the suggested size.",g:GOOD(.9,.6)},
+ unc:{m:"How sure we can be about our value; the less sure, the bigger the discount we ask for.",g:x=>x==null?null:x==="low"?"good":x==="medium"?"ok":"bad"},
+ mom:{m:"Price change over the past year, skipping the last month.",g:x=>!num(x)?null:x>0?"good":"bad",i:"Rising stocks tend to keep rising for a while, and falling ones to keep falling."},
+ beta:{m:"How much the stock usually moves when the S&P 500 moves 1%.",i:"1.5 means it tends to move 1.5% for each 1% the market moves."},
+ vol:{m:"How much the price swings in a typical year.",g:LOW(.3,.5),i:"Above 50% means big swings both ways: keep the position smaller."},
+ dd:{m:"The biggest fall from a high during the past year."},
+ accruals:{m:"Profit that hasn't turned into cash, as a share of assets.",g:LOW(.05,.10),i:"High accruals often come before disappointing profits."},
+ dil:{m:"Change in the number of shares over a year.",g:LOW(.01,.05),i:"New shares shrink your slice of the company."},
+ beneish:{m:"A score that flags accounts resembling those of companies that overstated profits.",g:x=>!num(x)?null:x<-2.22?"good":x<-1.78?"ok":"bad",i:"Above -1.78 is a warning sign."}};
+const GLOSS=[
+ ["Margin of safety","How far the price is below what we think the business is worth. Value investors buy only with a cushion, because estimates can be wrong."],
+ ["Bear, base and bull values","Our value of one share if things go badly (bear), as expected (base) or well (bull)."],
+ ["Uncertainty band","How sure we can be about our value: low, medium, high or very high. The required discount grows with it: 20%, 30%, 40% or 50%."],
+ ["Piotroski F-score","Nine yes/no accounting tests of whether a company is getting stronger. 7 to 9 is improving, 0 to 3 is weakening."],
+ ["Altman Z-score","A balance-sheet formula that predicts bankruptcy risk. Under 1.81 is the danger zone, above 2.99 is safe."],
+ ["Return on capital","Profit for each $1 invested in the business. Great businesses earn 15% or more."],
+ ["Return on new investment","Profit on each new dollar reinvested. Growth only creates value when this beats the cost of money (about 10%)."],
+ ["EV/EBIT","Enterprise value (shares plus debt, minus cash) divided by operating profit: what the whole business costs per $1 of profit. Under 10 is cheap."],
+ ["Owner earnings","Cash the business produces after the spending needed to keep it going, and after paying staff in shares."],
+ ["Beta","How much a stock moves with the market. 1 moves with it, 2 moves twice as much, 0.5 half as much."],
+ ["Momentum","The past year's price change, skipping the last month. Trends tend to persist for months, in both directions."],
+ ["200-day average","The average closing price over about 10 months. A price below it, and lower than 3 months ago, marks a downtrend."],
+ ["Drawdown","The fall from a high to a later low."],
+ ["Volatility","How much a price swings in a typical year. 20% is calm, 50% or more is wild."],
+ ["Yield curve","Long-term interest rates minus short-term ones. When short rates are higher (an inverted curve), recessions have often followed."],
+ ["Basis point","One hundredth of a percentage point: a yield moving from 4.50% to 4.60% moved 10 basis points."],
+ ["Breadth","How many stocks took part in a move. A rise led by a few giants has narrow breadth."],
+ ["Equal-weight index","An index where every company counts the same, so it shows how the average stock did."],
+ ["Fed funds rate","The overnight interest rate the Federal Reserve sets. It steers borrowing costs across the economy."],
+ ["CPI","The consumer price index, the main measure of US inflation. Hot inflation readings push rate-cut hopes back."],
+ ["Dividend withholding","The tax the US takes from dividends paid to a foreign investor before the money reaches you."],
+ ["Accruals","Profit that hasn't arrived as cash. When it is high, profits often disappoint later."],
+ ["Dilution","New shares issued by a company. Each one shrinks the slice owned by existing shareholders."],
+ ["Beneish M-score","A formula that spots accounts resembling those of companies caught overstating profits. Above -1.78 is a warning."],
+ ["Magic Formula","Joel Greenblatt's rule: rank stocks by cheapness (EBIT/EV) and by return on capital, then buy the best combined ranks."],
+ ["Tax-loss selling","US investors sell losing stocks late in the year to cut their tax bills, which can push those prices down until January."]];
+function kx(label,shown,key,raw){const e=EXPLAIN[key];if(!e)return kv(label,shown);const t=e.g?e.g(raw):null;
+  return `<div class="kv x"><span>${t?`<span class="dot ${t}" role="img" aria-label="${t==="good"?"good":t==="ok"?"middling":"poor"}"></span>`:""}${esc(label)}</span><b>${esc(shown)}</b><span class="mean">${esc(e.m)}${e.i?" "+esc(e.i):""}</span></div>`}
 const ratio=p=>p.action!=="REVIEW"&&p.valuation&&num(p.valuation.base)&&p.valuation.base>0&&num(p.price)?p.price/p.valuation.base:null;
 
 // Example data: fictional companies, shown until the first real review is published.
@@ -198,7 +281,7 @@ function render(){
     el.onmousemove=e=>showTip(e,`<b>${esc(p.ticker)}</b> ${esc(p.name)}<br>Price ${esc(money(p.price))} · value ${esc(money(p.valuation?.base))}<br>${esc(p.reasons?.[0]||"")}`);el.onmouseleave=hideTip;el.onclick=()=>open(p)});
   const order=["SELL","TRIM","REVIEW","ADD"];
   const acts=P.filter(p=>order.includes(p.action)).sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action));
-  $("acts").innerHTML=acts.map(p=>`<button class="act" data-t="${esc(p.ticker)}"><span class="pill ${esc(p.action)}">${esc(p.action)}</span><span><b>${esc(p.ticker)}</b> <span class="sub">${esc(p.name)}</span><br>${esc(p.reasons?.[0]||"")}${(p.warnings||[]).slice(0,2).map(w=>`<br><span class="warn">${esc(w)}</span>`).join("")}${(p.research||[]).slice(0,1).map(n=>`<br><span class="small">Research: ${esc(n)}</span>`).join("")}</span></button>`).join("")
+  $("acts").innerHTML=acts.map(p=>`<button class="act" data-t="${esc(p.ticker)}"><span class="pill ${esc(p.action)}">${esc(p.action)}</span><span><b>${esc(p.ticker)}</b> <span class="sub">${esc(p.name)}</span><br>${esc(p.one_line||p.reasons?.[0]||"")}${p.earnings?` <span class="badge">results in ${esc(p.earnings.days)} days</span>`:""}${(p.warnings||[]).slice(0,2).map(w=>`<br><span class="warn">${esc(w)}</span>`).join("")}${(p.research||[]).slice(0,1).map(n=>`<br><span class="small">Research: ${esc(n)}</span>`).join("")}</span></button>`).join("")
     ||'<p class="sub">Nothing to sell, trim or add today. Every holding is a hold.</p>';
   $("acts").querySelectorAll(".act").forEach(el=>el.onclick=()=>open(P.find(p=>p.ticker===el.dataset.t)));
   const rows=P.filter(p=>ratio(p)!=null);const top=Math.min(3,Math.max(2,...rows.map(p=>p.valuation.bull/p.price)));
@@ -220,6 +303,10 @@ function render(){
       .map(([l,x,y])=>`<div><span class="small">${esc(l)}</span><b>${esc(x)} <span class="arrow">→</span> ${esc(y)}</b><span class="small">today → after the plan</span></div>`).join("");
     $("moves").innerHTML=(PL.moves||[]).map(m=>`<tr data-t="${esc(m.ticker)}"><td><span class="mv ${esc(m.move)}">${esc(m.move)}</span></td><td><b>${esc(m.ticker)}</b></td><td class="n">${pct(m.from)} → ${pct(m.to)}</td><td class="n">${m.amount<0?"−":"+"}${esc(money(Math.abs(m.amount)))}</td><td class="n">${num(m.shares)?esc(Math.abs(m.shares).toFixed(Math.abs(m.shares)<10?2:0))+" sh":"–"}</td><td class="small">${esc(m.why||"")}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">No changes needed today.</td></tr>';
     $("moves").querySelectorAll("tr[data-t]").forEach(el=>el.onclick=()=>{const x=findT(el.dataset.t);open(x,isOpp(x))});
+    const W=PL.watch||[],HB=PL.held_back||[],li=x=>`<li><button class="lnk" data-t="${esc(x.ticker)}"><b>${esc(x.ticker)}</b></button>: ${esc(x.reason||"")}</li>`;
+    $("gates").innerHTML=(W.length?`<h4>On the watch list: cheap, but still falling</h4><p class="small">Bought only once the price turns up, so you don't catch a falling knife.</p><ul>${W.map(li).join("")}</ul>`:"")
+      +(HB.length?`<h4>Held back by a rule</h4><ul>${HB.map(li).join("")}</ul>`:"");
+    $("gates").querySelectorAll("[data-t]").forEach(el=>el.onclick=()=>{const x=findT(el.dataset.t);open(x,isOpp(x))});
     $("plannote").textContent=PL.note||"";}
   const SC=R.scorecard;
   $("scsub").textContent=SC?`Every idea since ${SC.since}, from the day it was flagged to today (or the day it was dropped), against the S&P 500 over the same days. This is how the method earns your trust, or doesn't.`
@@ -228,10 +315,13 @@ function render(){
   if(SC0)$("scsub").textContent=`Every idea is tracked from the day it's flagged (first: ${SC.since}) against the S&P 500 over the same days. Returns start counting from the next review.`;
   $("sccmp").innerHTML=SC0?"":SC?[["Ideas tracked",String(SC.ideas)],["Average return",pct1(SC.avg_return,1)],["S&P 500, same days",pct1(SC.avg_spy,1)],["Beat the S&P",num(SC.hit_rate)?pct(SC.hit_rate):"–"]].map(([l,x])=>`<div><span class="small">${esc(l)}</span><b>${esc(x)}</b></div>`).join(""):"";
   $("scrows").innerHTML=SC?(SC.rows||[]).map(r=>`<tr><td><b>${esc(r.ticker)}</b> <span class="small">${esc(r.name)}</span></td><td>${esc(r.from)}</td><td>${esc(r.status==="active"?"still an idea":"dropped "+(r.to||""))}</td><td class="n ${r.beat?"good":""}">${esc(pct1(r.return,1))}</td><td class="n">${esc(pct1(r.spy,1))}</td></tr>`).join(""):"";
+  const BK=SC?.books;
+  $("books").innerHTML=BK?.ours&&BK?.magic&&!SC0?`<h4>Our picks vs the Magic Formula vs the S&amp;P 500</h4><p class="small">Two paper portfolios from the same candidates: our top 5 that pass every rule, and the top 5 by Greenblatt's Magic Formula (cheap, plus high return on capital). If the simple rule keeps winning, our method needs work.</p><div class="cmp">${[["Our top 5",BK.ours],["Magic Formula top 5",BK.magic]].map(([l,b])=>`<div><span class="small">${esc(l)}, ${esc(b.picks)} picks so far</span><b>${esc(pct1(b.avg_return,1))}</b><span class="small">S&amp;P 500 over the same days: ${esc(pct1(b.avg_spy,1))}</span></div>`).join("")}</div>`:"";
   const O=R.opportunities;
   $("opsub").textContent=O==null?"The market screen needs a price feed. Ask Claude to set one up (a free Tiingo key), then run a review with the screen.":
     O.length?"Ranked by a score that weighs how cheap the stock is (40%), business quality and improvement (30%), balance-sheet safety (15%) and small size (15%). Tap one for the full figures.":"The last screen found nothing cheap enough. That happens near market highs.";
   $("ops").innerHTML=(O||[]).map((o,i)=>`<button class="op" data-i="${i}"><h3>${esc(o.ticker)} <span class="sub" style="font:500 15px 'Red Hat Text'">${esc(o.name)}</span></h3><span class="small">${esc(o.industry||"")} · ${esc(big(o.market_cap))}</span>
+    ${o.one_line?`<p style="margin:8px 0 2px">${esc(o.one_line)}</p>`:""}${o.earnings?`<span class="badge">results in ${esc(o.earnings.days)} days</span>`:""}
     <div class="meter" aria-hidden="true"><i style="width:${Math.max(2,Math.min(100,o.score))}%"></i></div><span class="small">Score ${esc(fx(o.rank_score??o.score))}${num(o.conviction)?` · conviction ${esc(fx(o.conviction,2))}`:""} · ${esc(pct(o.mos))} below value · ${esc(pct(o.upside,1))} upside · ${esc(pct(-o.downside))} to bear case</span>
     ${num(o.suggested_weight)&&o.suggested_weight>0?`<p class="small">Size up to <b>${esc(pct1(o.suggested_weight))}</b> of the portfolio${num(o.valuation?.implied_return)?` · about ${esc(pct(o.valuation.implied_return))} a year if the price never re-rates`:""}</p>`:""}
     <div class="chips">${(o.evidence_for||[]).slice(0,2).map(t=>`<span class="chip good">${esc(t)}</span>`).join("")}${(o.evidence_against||[]).slice(0,2).map(t=>`<span class="chip bad">${esc(t)}</span>`).join("")}</div>
@@ -247,8 +337,13 @@ function render(){
    <li><b>Value:</b> earnings power with no growth; a growth value where growth costs what the company's return on new investment says it costs; and discounted owner earnings as the cash check. The price also gives an expected yearly return and the growth it needs.</li>
    <li><b>Sizing:</b> each position's bear case may cost at most ${pct(prof.position_risk)} of the portfolio, capped at ${pct(prof.max_position)}, scaled by conviction (F-score, balance sheet, the news check, insider buying, red flags in filings and accounts, and price trend).</li>
    <li><b>Trim:</b> a position above ${pct(prof.max_position)} of the portfolio, or a price between the base value and the sell line.</li>
+   <li><b>Wait for the turn:</b> a cheap stock below its 200-day average and lower than 3 months ago waits on a watch list until it climbs back above its 50-day average.</li>
+   <li><b>Discount for uncertainty:</b> the less certain our value (wide range between bear and bull, wild price swings, a very small company), the bigger the discount we ask for: ${Object.entries(prof.uncertainty_discounts||{low:.2,medium:.3,high:.4,"very high":.5}).map(([k,v])=>`${esc(k)} ${pct(v)}`).join(", ")}.</li>
+   <li><b>Sector limit:</b> at most ${pct(prof.max_sector||.4)} of the portfolio in one broad sector. The plan never sells to meet it; it only holds back new buys.</li>
    <li><b>Add:</b> at least ${pct(prof.add_mos)} below the base value, F-score ${esc(prof.min_fscore_add)} or more, no distress, bear-case loss within ${pct(prof.max_loss)}.</li>
    <li><b>Your taxes:</b> ${prof.dividend_withholding?`the US withholds ${pct(prof.dividend_withholding)} of every dividend, so each expected return is shown after that cost; `:""}${prof.taxed_on_gains===false?"selling at a gain carries no US tax for a non-US investor; ":""}${prof.exclude_partnerships?"listed partnerships (names ending in LP) are left out, because the US withholds 10% of the whole sale amount and taxes their payouts; ":""}${prof.estate_tax_threshold?`above $${Math.round(prof.estate_tax_threshold).toLocaleString("en-US")} in US shares, US estate tax can apply to a non-US owner, and the plan will say so.`:""}</li></ul>`;
+  $("gloss").innerHTML=GLOSS.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("");
+  $("mlog").innerHTML=(R.method_log||[]).slice().reverse().map(e=>`<li><b>${esc(e.date)}: ${esc(e.change)}.</b> ${esc(e.why)} <span class="small">Evidence: ${esc(e.source)}</span></li>`).join("")||"<li>No changes recorded yet.</li>";
   $("foot").textContent=`Sources: ${(R.sources||[]).join("; ")}. Estimates come from public filings and simple models; they can be wrong, and the verdicts are prompts to look closer, not instructions. ${(R.notes||[]).join(" ")}`;
 }
 
@@ -270,12 +365,12 @@ function signalsHtml(p){
   const g=p.signals;if(!g)return "";const t=g.trend||{},ins=g.insiders||{},ac=g.accounts||{};const parts=[];
   if((p.evidence_for||[]).length||(p.evidence_against||[]).length)parts.push(`<div class="cols"><div><h4 class="good">Evidence for</h4><ul>${(p.evidence_for||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li class='small'>Nothing beyond the valuation</li>"}</ul></div><div><h4 style="color:var(--yel)">Evidence against</h4><ul>${(p.evidence_against||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li class='small'>Nothing flagged in filings, accounts or price</li>"}</ul></div></div>`);
   if(num(p.conviction))parts.push(`<p class="small"><b>Conviction ${esc(fx(p.conviction,2))}</b>${(p.conviction_why||[]).length?": "+esc(p.conviction_why.join("; ")):""}</p>`);
-  if(num(t.ret_12m))parts.push(`<h4>Price trend</h4><div class="grid2">${kv("1 month",pct(t.ret_1m,1))}${kv("3 months",pct(t.ret_3m,1))}${kv("12 months",pct(t.ret_12m,1))}${kv("Momentum (12 months, skip last)",pct(t.momentum_12_1,1))}${kv("Below 52-week high",pct(t.off_high))}${kv("Worst fall in the year",pct(t.max_drawdown))}${kv("Volatility a year",pct(t.volatility))}${kv("Beta to the S&P 500",fx(t.beta,2))}</div>`);
+  if(num(t.ret_12m))parts.push(`<h4>Price trend</h4><div class="grid2">${kv("1 month",pct(t.ret_1m,1))}${kv("3 months",pct(t.ret_3m,1))}${kv("12 months",pct(t.ret_12m,1))}${kx("Momentum (12 months, skip last)",pct(t.momentum_12_1,1),"mom",t.momentum_12_1)}${kv("Below 52-week high",pct(t.off_high))}${kx("Worst fall in the year",pct(t.max_drawdown),"dd")}${kx("Volatility a year",pct(t.volatility),"vol",t.volatility)}${kx("Beta to the S&P 500",fx(t.beta,2),"beta")}${num(t.ma200)?kv("200-day / 50-day average",money(t.ma200)+" / "+money(t.ma50)):""}</div>`);
   const tr=(ins.trades||[]).slice(0,8);
   parts.push(`<h4>Insiders, last 6 months</h4><p class="small">${ins.filings_read?`${esc(ins.filings_read)} Form 4 filings read. `:""}Bought ${esc(big(ins.buy_value||0))} (${esc(ins.buyers||0)} people) · sold ${esc(big(ins.sell_value||0))} (${esc(ins.sellers||0)} people, ${esc(big(ins.planned_sell_value||0))} under pre-set plans)</p>${tr.length?`<details><summary>Recent trades</summary><table><tbody>${tr.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.name)}<br><span class="small">${esc(x.title)}</span></td><td>${x.code==="P"?"<span class='good'>bought</span>":"sold"}${x.plan?" <span class='small'>(plan)</span>":""}</td><td class="n">${esc(big(x.value))}</td></tr>`).join("")}</tbody></table></details>`:""}`);
   const ev=g.events||[];
   if(ev.length)parts.push(`<details><summary>Filings, last 4 months (${ev.length})</summary><ul>${ev.map(e=>`<li>${esc(e.date)}: ${esc(e.text)} <span class="small">(${esc(e.form)}${e.severity==="red"?", red flag":""})</span> <a href="${esc(e.url)}" target="_blank" rel="noopener">open</a></li>`).join("")}</ul></details>`);
-  if(num(ac.accruals)||num(ac.beneish)||num(ac.dilution))parts.push(`<h4>Accounts</h4><div class="grid2">${kv("Accruals (profit minus cash, % of assets)",pct(ac.accruals,1))}${kv("Share count change, 1 year",pct(ac.dilution,1))}${kv("Beneish M-score (above -1.78 is a warning)",fx(ac.beneish,2))}</div>`);
+  if(num(ac.accruals)||num(ac.beneish)||num(ac.dilution))parts.push(`<h4>Accounts</h4><div class="grid2">${kx("Accruals (profit minus cash, % of assets)",pct(ac.accruals,1),"accruals",ac.accruals)}${kx("Share count change, 1 year",pct(ac.dilution,1),"dil",ac.dilution)}${kx("Beneish M-score",fx(ac.beneish,2),"beneish",ac.beneish)}</div>`);
   return parts.join("");
 }
 let aiCtl=null;
@@ -286,35 +381,116 @@ function open(p,isOp){
   const research=(p.research||[]).length?`<p><b>From Claude's news and filings check${aside?": set aside":p.research_verdict==="caution"?": caution":""}</b>${p.research_checked?` <span class="small">(checked ${esc(p.research_checked)})</span>`:""}</p><ul>${p.research.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"";
   $("dbox").innerHTML=`<p><button class="b" id="dX" style="float:right">Close</button></p><h2 id="dT">${esc(p.ticker)} <span class="sub" style="font:500 18px 'Red Hat Text'">${esc(p.name)}</span></h2>
    <p>${aside?'<span class="pill SELL">SET ASIDE</span>':isOp?'<span class="pill ADD">IDEA</span>':`<span class="pill ${esc(p.action)}">${esc(p.action)}</span>`} ${esc(p.industry||"")}</p>
-   ${aside?research+'<p class="small">What the numbers alone said (not reliable here):</p>':""}
-   ${(p.reasons||p.why||[]).map(r=>`<p>${esc(r)}</p>`).join("")}${(p.warnings||p.risks||[]).map(w=>`<p class="warn">${esc(w)}</p>`).join("")}
+   ${aside?research+'<p class="small">What the numbers alone said (not reliable here):</p>':verdictHtml(p)}
+   ${(p.reasons||p.why||[]).length?`<h4>The details</h4>`:""}${(p.reasons||p.why||[]).map(r=>`<p>${esc(r)}</p>`).join("")}${(p.warnings||p.risks||[]).map(w=>`<p class="warn">${esc(w)}</p>`).join("")}
    ${aside?"":research}
-   <div class="grid2">${kv("Price",money(p.price))}${kv("Bear / base / bull",[v.bear,v.base,v.bull].map(money).join(" / "))}${kv("Price vs estimated value",pct(-(v.margin_of_safety??p.mos),1))}${kv("Upside / downside",pct(v.upside??p.upside,1)+" / "+pct(-(v.downside??p.downside)))}
-   ${kv("EV / operating profit",fx(m.ev_ebit))}${kv("Owner-earnings yield",pct(m.fcf_yield??p.oe_yield))}${kv("Return on capital",pct(m.roic??p.roic))}${kv("Price / earnings",fx(m.pe))}
-   ${kv("F-score (0-9)",m.fscore??p.fscore??"–")}${kv("Altman Z",fx(m.altman_z??p.altman_z))}${kv("Net debt / EBITDA",fx(m.net_debt_ebitda))}${kv("Market value",big(m.market_cap??p.market_cap))}
-   ${p.weight!=null?kv("Share of portfolio",pct(p.weight)):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}
-   ${kv("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–")}${num(v.dividend_yield)?kv("Dividend yield"+((R.profile||{}).dividend_withholding?` (${pct(R.profile.dividend_withholding)} withheld)`:""),pct1(v.dividend_yield)):""}${kv("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–")}
-   ${kv("Growth assumed (base)",pct(v.growth))}${kv("Return on new investment",pct(v.ronic))}
-   ${num(p.target_weight)?kv("Plan: target weight",pct1(p.target_weight)):num(p.suggested_weight)?kv("Suggested size",pct1(p.suggested_weight)):""}${num(p.conviction)?kv("Conviction (0.3-1.1)",fx(p.conviction,2)):""}</div>
+   <h4>The figures, and what they mean</h4><p class="small"><span class="dot good"></span>good <span class="dot ok" style="margin-left:10px"></span>middling <span class="dot bad" style="margin-left:10px"></span>poor, for a value investor</p>
+   <div class="grid2">${kv("Price",money(p.price))}${kx("Bear / base / bull",[v.bear,v.base,v.bull].map(money).join(" / "),"bbb")}${(()=>{const ms=v.margin_of_safety??p.mos;return kx("Price vs estimated value",!num(ms)?"–":ms>=0?pct(ms)+" below":pct(-ms)+" above","mos",ms)})()}${kx("Upside / downside",pct(v.upside??p.upside,1)+" / "+pct(-(v.downside??p.downside)),"updown")}
+   ${p.uncertainty?kx("Uncertainty",`${p.uncertainty.band}: needs ${pct(p.uncertainty.required)} off`,"unc",p.uncertainty.band):""}
+   ${kx("EV / operating profit",fx(m.ev_ebit),"ev_ebit",m.ev_ebit)}${kx("Owner-earnings yield",pct(m.fcf_yield??p.oe_yield),"oe",m.fcf_yield??p.oe_yield)}${kx("Return on capital",pct(m.roic??p.roic),"roic",m.roic??p.roic)}${kx("Price / earnings",fx(m.pe),"pe",m.pe)}
+   ${kx("F-score (0-9)",m.fscore??p.fscore??"–","fscore",m.fscore??p.fscore)}${kx("Altman Z",fx(m.altman_z??p.altman_z),"z",m.altman_z??p.altman_z)}${kx("Net debt / EBITDA",fx(m.net_debt_ebitda),"nd",m.net_debt_ebitda)}${kx("Market value",big(m.market_cap??p.market_cap),"mcap")}
+   ${p.weight!=null?kx("Share of portfolio",pct(p.weight),"weight",p.weight):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}
+   ${kx("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–","irr",v.implied_return)}${num(v.dividend_yield)?kx("Dividend yield"+((R.profile||{}).dividend_withholding?` (${pct(R.profile.dividend_withholding)} withheld)`:""),pct1(v.dividend_yield),"dy"):""}${kx("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–","ig")}
+   ${kx("Revenue growth, 5 years",pct(v.growth),"growth")}${kx("Return on new investment",pct(v.ronic),"ronic",v.ronic)}
+   ${num(p.target_weight)?kv("Plan: target weight",pct1(p.target_weight)):num(p.suggested_weight)?kv("Suggested size",pct1(p.suggested_weight)):""}${num(p.conviction)?kx("Conviction (0.3-1.1)",fx(p.conviction,2),"conv",p.conviction):""}</div>
    ${chart(p)}${signalsHtml(p)}
    ${fd?`<details><summary>F-score checks</summary><ul>${fd}</ul></details>`:""}${(p.notes||[]).map(n=>`<p class="small">${esc(n)}</p>`).join("")}
    ${h?.thesis?`<p><b>Why you own it:</b> ${esc(h.thesis)}</p>`:""}
-   <p><button class="b pri" id="ask">Ask Claude for a second opinion</button></p><div id="ai" aria-live="polite"></div>`;
+   ${askBox("ai",`Ask Claude about ${p.ticker}`,["Explain this call in simple words","What could go wrong?","What should I check before acting?"],"Ask anything about this stock, in your own words")}`;
   $("dlg").style.display="block";$("dX").focus();
-  $("dX").onclick=close;$("ask").onclick=()=>ask(p);
+  $("dX").onclick=close;wireAsk("ai",q=>stockPrompt(p,q));
 }
 function close(){$("dlg").style.display="none";aiCtl?.abort()}
 $("dlg").onclick=e=>{if(e.target.id==="dlg")close()};addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 
-async function ask(p){
-  const box=$("ai");box.style.display="block";box.textContent="Thinking…";
+function verdictHtml(p){
+  const out=[];
+  if(p.one_line)out.push(`<p class="verdict">${esc(p.one_line)}</p>`);
+  if(p.gate?.reason)out.push(`<p class="small">${p.gate.kind==="watch"?"On the watch list":"Held back"}: ${esc(p.gate.reason)}</p>`);
+  if(p.earnings)out.push(`<p class="warn">Reports results in ${esc(p.earnings.days)} days (${esc(p.earnings.date)}): the price can jump either way on the day.</p>`);
+  if((p.would_change||[]).length)out.push(`<h4>What would change this call</h4><ul>${p.would_change.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`);
+  const M=p.methods;
+  if(M?.checks)out.push(`<h4>Proven methods: ${esc(M.agree)} of ${esc(M.of)} agree</h4><p class="small">Six published, long-tested ways of picking stocks, each checked on this one. Agreement is reassuring; disagreement shows where to look closer.</p><ul class="checks">${M.checks.map(c=>`<li><span class="vd ${esc(c.verdict)}" role="img" aria-label="${esc(c.verdict)}">${c.verdict==="agree"?"✓":c.verdict==="disagree"?"✗":"–"}</span><span><b>${esc(c.name)}:</b> ${esc(c.why)}<br><span class="small">${esc(c.source)}</span></span></li>`).join("")}</ul>`);
+  return out.join("");
+}
+function askBox(id,title,qs,ph){
+  return `<h4>${esc(title)}</h4><div class="qs">${qs.map(q=>`<button class="q" type="button" data-q="${esc(q)}" data-for="${id}">${esc(q)}</button>`).join("")}</div>
+   <form class="askrow" data-for="${id}"><input id="${id}q" placeholder="${esc(ph)}" aria-label="Your question" maxlength="500"><button class="b pri">Ask</button></form><div class="ai" id="${id}" aria-live="polite"></div>`;
+}
+function wireAsk(id,build){
+  const f=document.querySelector(`form[data-for="${id}"]`);if(!f)return;
+  f.onsubmit=e=>{e.preventDefault();const q=$(id+"q").value.trim();if(q)askAI(build(q),$(id))};
+  document.querySelectorAll(`.q[data-for="${id}"]`).forEach(b=>b.onclick=()=>{$(id+"q").value=b.dataset.q;askAI(build(b.dataset.q),$(id))});
+}
+const HOW="The reader is a private investor learning about markets, not a finance professional. Answer the question directly in plain words, under 200 words. Explain any figure or term you use in everyday language. End with one line on what it means for their decision (buy, add, hold, trim, sell or wait). Use only the data below plus general knowledge, and say when you are unsure. This is analysis only: never suggest placing orders.";
+function owner(){const pr=R.profile||{},P=R.portfolio?.positions||[];
+  return `Their rules: ${pr.name||""} risk profile, at most ${pct(pr.max_position)} in one stock, accepts up to ${pct(pr.max_loss)} loss on a holding in a bad case, aims for ${pct(pr.discount_rate)} a year`+
+   (pr.dividend_withholding?`, ${pct(pr.dividend_withholding)} of dividends withheld by the US`:"")+(pr.taxed_on_gains===false?", no US tax on gains":"")+
+   `. Holdings: ${P.map(x=>`${x.ticker} ${pct(x.weight)} (${x.action})`).join(", ")||"none"}; cash ${pct(R.portfolio?.cash_weight)}.`}
+function stockPrompt(p,q){
+  const g=p.signals||{},t=g.trend||{},ins=g.insiders||{};
+  const data={ticker:p.ticker,name:p.name,industry:p.industry,price:p.price,call:p.action||"idea",plain_summary:p.one_line,what_would_change_it:p.would_change,
+    gate:p.gate,reasons:p.reasons||p.why,warnings:p.warnings||p.risks,valuation:p.valuation,metrics:p.metrics,uncertainty:p.uncertainty,proven_methods:p.methods,
+    earnings:p.earnings,news_check:{verdict:p.research_verdict,notes:p.research,checked:p.research_checked},
+    trend:{ret_1m:t.ret_1m,ret_12m:t.ret_12m,momentum_12_1:t.momentum_12_1,beta:t.beta,volatility:t.volatility,ma50:t.ma50,ma200:t.ma200,downtrend:t.downtrend},
+    insiders:{bought:ins.buy_value,buyers:ins.buyers,sold:ins.sell_value,sellers:ins.sellers},accounts:g.accounts,evidence_for:p.evidence_for,evidence_against:p.evidence_against,owner_note:H[p.ticker]?.thesis};
+  return `${HOW}\n\nQuestion about ${p.ticker}: ${q}\n\nThe stock (figures from SEC filings and simple models): ${JSON.stringify(data)}\n\n${owner()}`;
+}
+let B=null,M=null;
+function marketPrompt(q){
+  const m=M?{session:M.session_date,indices:M.indices,sectors:M.sectors,rates:M.rates,vix:M.vix,oil:M.oil,dollar:M.dollar,stocks:M.stocks,insights:M.insights,calendar:M.calendar}:null;
+  return `${HOW}\n\nQuestion about today's market: ${q}\n\nToday's brief: ${JSON.stringify(B)}\n\nMarket numbers (changes are fractions: -0.02 means down 2%): ${JSON.stringify(m)}\n\n${owner()}`;
+}
+async function askAI(prompt,box){
+  box.style.display="block";box.textContent="Thinking…";
   const sample=window.claude?.use?await window.claude.use("sample").catch(()=>null):null;
-  if(!sample){box.textContent="Second opinions work when this page is open on claude.ai.";return}
+  if(!sample){box.textContent="Questions work when this page is open on claude.ai.";return}
   aiCtl?.abort();aiCtl=new AbortController();
-  const data=JSON.stringify({ticker:p.ticker,name:p.name,industry:p.industry,price:p.price,verdict:p.action,reasons:p.reasons||p.why,warnings:p.warnings||p.risks,valuation:p.valuation,metrics:p.metrics,owner_note:H[p.ticker]?.thesis});
-  const prompt=`You are a sceptical value investor reviewing one stock for a private investor who accepts higher risk for higher return. Figures come from SEC filings and simple models (JSON below). In under 200 words of plain English, give: 1) the strongest bull case, 2) the strongest bear case, 3) two things to check in the next filing or news, 4) whether the model's verdict looks right and why. Use only the data given plus general knowledge of the business; say when you are unsure. No disclaimers.\n\n${data}`;
   try{await sample(prompt,{signal:aiCtl.signal,modelTier:"default",onText:({text})=>{box.textContent=text}})}
-  catch(e){box.textContent=e?.code==="not_granted"?"Second opinions are switched off for this page.":e?.code==="rate_limited"?"Too many requests just now. Try again in a minute.":"Could not get a second opinion: "+(e?.message||"error")}
+  catch(e){if(e?.name==="AbortError")return;box.textContent=e?.code==="not_granted"?"Questions are switched off for this page.":e?.code==="rate_limited"?"Too many questions just now. Try again in a minute.":"Could not get an answer: "+(e?.message||"error")}
+}
+const IX_MEAN={SPY:"The 500 biggest US companies, weighted by size.",QQQ:"The 100 biggest Nasdaq companies, mostly technology.",IWM:"2,000 small US companies: the group closest to most value ideas here.",RSP:"The same 500 companies, each counted equally: how the average stock did.",DIA:"30 large, well-known US companies."};
+const pp=x=>num(x)?`<span class="${x>0?"up":x<0?"down":""}">${x>0?"+":x<0?"−":""}${Math.abs(x*100).toFixed(2)}%</span>`:"–";
+const fmtD=d=>d?new Date(d+"T12:00:00Z").toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"}):"";
+function renderMarket(){
+  const el=$("market");
+  if(!B&&!M){$("msub").textContent="The first brief arrives with the next scheduled run: each weekday morning, and again before the New York open.";el.innerHTML="";return}
+  $("msub").textContent=(B?(B.edition==="preopen"?"Before the New York open":"Morning brief")+" · ":"")+(M?.session_date?`US trading day of ${fmtD(M.session_date)}`:B?.date||"");
+  const out=[];
+  if(B)out.push(`<p class="mh">${esc(B.headline)}</p><ul>${(B.summary||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`);
+  else out.push(`<p class="sub">Today's numbers are in; the written brief comes with the next scheduled run.</p>`);
+  if(M){
+    const ix=Object.entries(M.indices||{});
+    if(ix.length)out.push(`<h4>The key numbers</h4><div class="mk">${ix.map(([k,v])=>`<div><span class="small">${esc((M.names||{})[k]||k)}</span><b>${pp(v)}</b><span class="small">${esc(IX_MEAN[k]||"")}</span></div>`).join("")}</div>`);
+    const r=M.rates||{},lv=(o,f)=>o&&num(o.value)?f(o):null;
+    const cards=[num(r["10y"])?[`10-year Treasury yield`,`${r["10y"].toFixed(2)}%${num(r["10y_change"])?` (${r["10y_change"]>0?"+":""}${(r["10y_change"]*100).toFixed(0)} bp)`:""}`,"What the US government pays to borrow for 10 years. Higher yields pull money from stocks and make future profits worth less today."]:null,
+      num(r.curve)?["Yield curve (10-year minus 2-year)",`${r.curve>0?"+":""}${r.curve.toFixed(2)} points`,"Below zero (inverted) has often come before recessions."]:null,
+      lv(M.vix,o=>["VIX, expected volatility",o.value.toFixed(1),"Expected swings in the S&P 500 over the next month. Under 15 is calm, over 25 is fearful."]),
+      lv(M.oil,o=>["Oil, WTI a barrel","$"+o.value.toFixed(2)+(num(o.change_pct)?` (${o.change_pct>0?"+":""}${(o.change_pct*100).toFixed(1)}%)`:""),"Higher oil helps energy companies and costs airlines, shippers and shoppers."]),
+      lv(M.dollar,o=>["US dollar index",o.value.toFixed(1)+(num(o.change_pct)?` (${o.change_pct>0?"+":""}${(o.change_pct*100).toFixed(2)}%)`:""),"The dollar against major currencies. A stronger dollar shrinks US companies' profits from abroad."])].filter(Boolean);
+    if(cards.length)out.push(`<div class="mk">${cards.map(([l,b,m])=>`<div><span class="small">${esc(l)}</span><b>${esc(b)}</b><span class="small">${esc(m)}</span></div>`).join("")}</div>`);
+    const sx=Object.entries(M.sectors||{}).sort((a,b)=>b[1]-a[1]);
+    if(sx.length){const top=Math.max(.005,...sx.map(x=>Math.abs(x[1])));
+      out.push(`<h4>Sectors, best to worst</h4><div class="bars">${sx.map(([k,v])=>{const w=Math.abs(v)/top*50;return `<div class="bar1"><span>${esc((M.names||{})[k]||k)}</span><span class="tr" aria-hidden="true"><span class="mid"></span><i style="${v>=0?`left:50%;width:${w}%;background:var(--aq)`:`left:${50-w}%;width:${w}%;background:var(--d2)`}"></i></span><span style="text-align:right">${pp(v)}</span></div>`}).join("")}</div>`);}
+  }
+  if(B?.drivers?.length)out.push(`<h4>What drove it</h4>${B.drivers.map(d=>`<div class="drv"><b>${esc(d.title)}</b><p>${esc(d.what)}</p><p class="small"><b>Why it matters:</b> ${esc(d.why_it_matters)}</p>${d.source?.url?`<a class="small" href="${esc(d.source.url)}" target="_blank" rel="noopener">${esc(d.source.name||"source")}</a>`:""}</div>`).join("")}`);
+  const ys=new Map((B?.your_stocks||[]).map(x=>[x.ticker,x]));
+  const rows=(M?.stocks||[]).filter(x=>x.held||ys.has(x.ticker));
+  for(const t of ys.keys())if(!rows.some(x=>x.ticker===t))rows.push({ticker:t,held:true});
+  if(rows.length)out.push(`<h4>Your stocks</h4><p class="small">Each move split into the part the whole market explains (beta × the S&amp;P 500's move) and the part that is the company's own. A big "own" move is the one worth a look.</p>
+    <table class="stack"><thead><tr><th>Stock</th><th class="n">Move</th><th class="n">Market part</th><th class="n">Its own</th><th>What happened</th></tr></thead><tbody>${rows.map(x=>{const y=ys.get(x.ticker)||{};
+      return `<tr data-t="${esc(x.ticker)}"><td><b>${esc(x.ticker)}</b>${x.held?"":' <span class="small">idea</span>'}${y.changes_call?' <span class="badge">call may change</span>':""}</td><td class="n">${pp(x.change_pct)}</td><td class="n">${pp(x.market_part)}${x.beta_known===false?' <span class="small">(beta 1 assumed)</span>':""}</td><td class="n">${pp(x.own_part)}</td><td class="small">${esc([y.what_happened,y.note].filter(Boolean).join(" "))}</td></tr>`}).join("")}</tbody></table>`);
+  const ins=B?.insights?.length?B.insights:(M?.insights||[]);
+  if(ins.length)out.push(`<h4>What most people miss</h4><ul>${ins.map(i=>`<li>${esc(i.text)}<br><span class="small">${esc(i.why)}</span></li>`).join("")}</ul>`);
+  const wl=[...(B?.watch||[]).map(w=>`<li><b>${esc(w.when)}:</b> ${esc(w.what)}${w.why?`<br><span class="small">${esc(w.why)}</span>`:""}</li>`),
+    ...(M?.calendar?.earnings||[]).map(e=>`<li><b>${esc(fmtD(e.date))}:</b> ${esc(e.ticker)} reports results${e.hour==="bmo"?" before the open":e.hour==="amc"?" after the close":""}${e.held?"":" (idea)"}</li>`),
+    ...(M?.calendar?.fomc||[]).map(f=>`<li><b>${esc(fmtD(f.date))}:</b> ${esc(f.what)}</li>`)];
+  if(wl.length)out.push(`<h4>What to watch</h4><ul>${wl.join("")}</ul>`);
+  if((M?.missing||[]).length)out.push(`<p class="small">Not available this run: ${esc(M.missing.join("; "))}.</p>`);
+  out.push(askBox("mai","Ask about today's market",["Why did the market move today?","What does this mean for my stocks?","Explain the most important number simply"],"Ask anything about today's market, in your own words"));
+  el.innerHTML=out.join("");
+  el.querySelectorAll("tr[data-t]").forEach(tr=>tr.onclick=()=>{const x=findT(tr.dataset.t);if(x)open(x,isOpp(x))});
+  wireAsk("mai",marketPrompt);
 }
 
 // holdings list, kept in the page's database so Claude can read it at review time
@@ -337,7 +513,8 @@ $("imp").onclick=async()=>{let n=0;try{for(const line of $("paste").value.split(
 $("copy").onclick=async()=>{const csv="ticker,shares,cost,thesis\n"+Object.values(H).map(h=>[h.ticker,h.shares,h.cost??"",'"'+String(h.thesis||"").replace(/"/g,'""')+'"'].join(",")).join("\n");
   try{await navigator.clipboard.writeText(csv);$("hmsg").textContent="Copied."}catch{$("hmsg").textContent="Copy was blocked by the browser."}};
 
-fetch("data/review.json",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(j=>{R=j}).catch(()=>{R=EXAMPLE}).finally(render);
+const getJ=u=>fetch(u,{cache:"no-store"}).then(r=>r.ok?r.json():null).catch(()=>null);
+Promise.all([getJ("data/review.json"),getJ("data/brief.json"),getJ("data/market.json")]).then(([r,b,m])=>{R=r||EXAMPLE;B=b;M=m;render();renderMarket()});
 renderH();
 (async()=>{const c=window.claude;if(!c?.use)return;db=await c.use("db").catch(()=>null);if(!db){renderH();return}
   const t=setTimeout(()=>{$("hsub").textContent="Your saved holdings are taking a while to load."},10000);
