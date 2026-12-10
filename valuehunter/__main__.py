@@ -34,6 +34,34 @@ def _write(out: str, data: dict) -> None:
     print(f"wrote {path}", file=sys.stderr)
 
 
+def market_cmd(a) -> int:
+    from datetime import datetime, timezone
+
+    from .market import snapshot
+    from .marketdata import Finnhub
+    path = Path(a.review)
+    review = json.loads(path.read_text()) if path.exists() else {}
+    now = datetime.now(timezone.utc)
+    snap = snapshot(review, Finnhub(), None, now.date(), now=now.replace(tzinfo=None))
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(snap, indent=1))
+    pct = lambda x: "n/a" if x is None else f"{x * 100:+.2f}%"
+    print(f"session {snap['session_date']}: " + ", ".join(f"{k} {pct(v)}" for k, v in snap["indices"].items()))
+    print("sectors: " + ", ".join(f"{k} {pct(v)}" for k, v in sorted(snap["sectors"].items(), key=lambda kv: kv[1])))
+    r = snap["rates"]
+    print(f"10-year {r['10y']} ({r['10y_change']:+.2f}), curve {r['curve']}" if r.get("10y_change") is not None
+          else "rates: n/a")
+    for s in snap["stocks"]:
+        print(f"  {s['ticker']:6} {'held' if s['held'] else 'idea':4} {pct(s['change_pct'])} = market "
+              f"{pct(s['market_part'])} + own {pct(s['own_part'])}")
+    for i in snap["insights"]:
+        print("insight:", i["text"])
+    if snap["missing"]:
+        print("missing:", "; ".join(snap["missing"]))
+    print(f"wrote {a.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="valuehunter", description="Value-investing portfolio review")
     ap.add_argument("--profile", default="aggressive", choices=sorted(PROFILES))
@@ -69,7 +97,13 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("ticker")
     v.add_argument("--price", type=float)
 
+    m = sub.add_parser("market", help="the day in the market: moves, rates, attribution, calendar, insights")
+    m.add_argument("--review", default="out/review.json")
+    m.add_argument("--out", default="out/market.json")
+
     a = ap.parse_args(argv)
+    if a.cmd == "market":
+        return market_cmd(a)
     p = profile(a.profile)
     sec = SecClient(a.cache)
     chain = default_chain(a.prices)
