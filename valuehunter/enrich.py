@@ -8,6 +8,7 @@ from .facts import extract
 from .config import profile
 from .plan import conviction
 from .uncertainty import uncertainty
+from .methods import apply as apply_methods
 from .sec import SecClient, SecError
 from .signals import accounting_flags, filing_events, insiders, trend
 
@@ -87,6 +88,7 @@ def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=
         mcap = item.get("market_cap") or (item.get("metrics") or {}).get("market_cap")
         item["uncertainty"] = uncertainty(item.get("valuation") or {}, sig.get("trend"), mcap, prof)
         item["conviction"], item["conviction_why"] = conviction(item)
+    apply_methods([x for x, _ in items if x.get("valuation") is not None or x.get("mos") is not None])
     opps = review.get("opportunities")
     if opps:
         for o in opps:
