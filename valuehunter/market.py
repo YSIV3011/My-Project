@@ -113,6 +113,12 @@ def snapshot(review: dict, fh, fred_get, today: date, now: datetime | None = Non
             "indices": indices, "sectors": sectors, "names": {**INDICES, **SECTORS},
             "rates": rates, "vix": level("VIXCLS"), "oil": level("DCOILWTICO"), "dollar": level("DTWEXBGS"),
             "stocks": stocks, "calendar": {"earnings": earnings, "fomc": fomc}, "missing": missing}
+    if fh and hasattr(fh, "market_news"):
+        snap["news"] = fh.market_news(20)
+        snap["company_news"] = {it["ticker"]: fh.company_news(it["ticker"], today - timedelta(days=3), today)
+                                for it, held in _items(review) if held}
+        if not snap["news"]:
+            missing.append("Finnhub market news")
     snap["insights"] = insights(snap, review, today)
     return snap
 

@@ -50,12 +50,33 @@ Results show in a private app on claude.ai. It suggests; you decide. It never tr
 - **Screen**: SEC bulk data + bulk prices find the cheapest listed companies ($50M-$10B), then the
   full model ranks the shortlist on value 40%, quality 30%, safety 15%, small size 15%.
 
+## Checked against published methods
+
+Every rule traces to a method with a long public record. Where our model and these methods
+disagree, the app shows it; where a simple published rule beats us, the scorecard shows that too.
+
+| Method | What it found | How it shaped a rule here |
+|---|---|---|
+| Greenblatt, *The Little Book That Beats the Market* (2005): the Magic Formula | Ranking by cheapness (EBIT/EV) plus return on capital beat the market over long periods | One of six checks on every stock, and the benchmark book: our top 5 against the formula's top 5 against the S&P 500 |
+| Piotroski, *Journal of Accounting Research* (2000): the F-score | Among cheap stocks, improving fundamentals separated winners from losers | Feeds conviction, the add rule and a check |
+| Gray & Carlisle, *Quantitative Value* (2012) | EBIT/TEV was the best single price measure; screening out likely manipulators (Beneish M-score) and high accruals helped | EV/EBIT in the screen, Beneish and accruals as red flags, and a check |
+| Morningstar fair value and uncertainty rating | The margin of safety should widen with the uncertainty of the estimate | Required discount of 20, 30, 40 or 50% by uncertainty band |
+| Asness, Moskowitz & Pedersen, *Value and Momentum Everywhere* (2013) | Value and momentum work in every market and work best together | Trend gate: a cheap stock still falling waits on a watch list until it turns |
+| Arnott, Harvey, Kalesnik & Linnainmaa (2021) | Treating research spending as an investment repaired much of value's recent weakness | Research spending capitalised over 5 years in profits, margins and return on capital |
+| Frazzini, Kabiller & Pedersen, *Buffett's Alpha* (2018) | Buffett's record is largely cheap, safe, high-quality stocks held with discipline | Quality and safety check: high return on capital, modest debt, low beta |
+| Sloan (1996); Lakonishok & Lee (2001) | High accruals predict weaker returns; clustered insider buying predicts better ones | Accounting flags and insider signals in the evidence and the brief |
+
+The dated list of every change to the method, with its reason and evidence, is in
+`valuehunter/method_log.py` and in the app.
+
 ## Use it
 
 Ask Claude in this repo to "run my value review" - the `value-review` skill
 (`.claude/skills/value-review/SKILL.md`) reads your Interactive Brokers positions (read only), runs
 the engine, researches every new or changed name against recent news and filings, and publishes to
-the app. A scheduled task runs it every weekday after the US close.
+the app. Two scheduled runs: a morning run after the US close (the full review plus a written
+market brief: why the market moved, with sources, what it means for each holding, what most
+people miss, and what to watch), and a short pre-open brief before New York opens.
 
 By hand:
 
@@ -64,6 +85,8 @@ pip install requests pytest
 python -m valuehunter daily --state state                                 # -> out/review.json
 python -m valuehunter review --holdings portfolio/holdings.csv --screen   # without signals or memory
 python -m valuehunter value ACME --price 12.30
+python -m valuehunter market                                              # -> out/market.json
+python -m valuehunter.brief check out/brief.json out/market.json
 python -m pytest
 ```
 
@@ -76,6 +99,8 @@ shares/quantity column; cost and price columns are used when present.
 - Prices: a `price` column, `portfolio/prices.csv`, or a free API key: Tiingo (`TIINGO_API_KEY`,
   needed for the market screen, the price history and the S&P 500 benchmark) or Financial
   Modeling Prep (`FMP_API_KEY`).
+- Market: Finnhub free plan (quotes, earnings calendar, news; the key is added by the
+  environment's proxy) and FRED (Treasury yields, VIX, oil, the dollar; no key).
 
 Estimates from public filings and simple models can be wrong, especially for cyclical,
 fast-changing or heavily adjusted businesses. Use the verdicts as prompts to look closer.

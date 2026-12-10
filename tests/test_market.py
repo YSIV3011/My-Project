@@ -129,3 +129,16 @@ def test_company_insights():
     assert all(i["why"] for i in dec)
     june = " | ".join(i["text"] for i in insights(s, review, date(2026, 6, 10)))
     assert "tax-loss" not in june.lower()
+
+
+def test_snapshot_carries_market_and_holding_news_when_the_client_has_it():
+    class NewsFinnhub(FakeFinnhub):
+        def market_news(self, limit=20):
+            return [{"headline": "h", "source": "s", "url": "https://x", "datetime": 1, "summary": ""}]
+
+        def company_news(self, ticker, start, end, limit=5):
+            return [{"headline": ticker, "source": "s", "url": "https://y", "datetime": 1, "summary": ""}]
+    snap = snapshot(REVIEW, NewsFinnhub(QUIET), fred_get(RATES), date(2026, 12, 11))
+    assert snap["news"][0]["headline"] == "h"
+    assert set(snap["company_news"]) == {"HLD"}                 # holdings only, not ideas
+    assert "news" not in snapshot(REVIEW, FakeFinnhub(QUIET), fred_get(RATES), date(2026, 12, 11))
