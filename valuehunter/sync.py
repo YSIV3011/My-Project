@@ -39,13 +39,37 @@ def write_holdings(docs: list[dict], out: str | Path) -> int:
 
 
 def annotate(review_path: str | Path, notes_path: str | Path) -> int:
+    """Attach research to each stock. A ticker maps to a list of notes, or to
+    {"verdict": "ok" | "caution" | "set_aside", "notes": [...]}. An opportunity set aside
+    (its figures no longer describe the business: a spin-off, a lost contract, a pending deal)
+    moves from `opportunities` to `set_aside`; a holding only gets the verdict, never removed."""
     review = json.loads(Path(review_path).read_text())
-    notes = {k.upper(): v for k, v in json.loads(Path(notes_path).read_text()).items()}
+    raw = {k.upper(): v for k, v in json.loads(Path(notes_path).read_text()).items()}
     n = 0
-    for item in (review.get("portfolio") or {}).get("positions", []) + (review.get("opportunities") or []):
-        for note in notes.get(item["ticker"], []):
+
+    def apply(item):
+        nonlocal n
+        entry = raw.get(item["ticker"])
+        if entry is None:
+            return None
+        if isinstance(entry, dict):
+            notes, verdict = entry.get("notes", []), entry.get("verdict")
+        else:
+            notes, verdict = entry, None
+        for note in notes:
             item.setdefault("research", []).append(note)
             n += 1
+        if verdict:
+            item["research_verdict"] = verdict
+        return verdict
+
+    for item in (review.get("portfolio") or {}).get("positions", []):
+        apply(item)
+    if review.get("opportunities") is not None:
+        keep = []
+        for item in review["opportunities"]:
+            (review.setdefault("set_aside", []) if apply(item) == "set_aside" else keep).append(item)
+        review["opportunities"] = keep
     Path(review_path).write_text(json.dumps(review, indent=1, default=str))
     return n
 

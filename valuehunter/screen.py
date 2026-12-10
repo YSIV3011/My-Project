@@ -167,11 +167,13 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             sic, industry = sic_for(c["cik"])
         except SecError:
             continue
-        if is_financial(sic):
-            continue
+        if is_financial(sic) or sic is None or f.investment_company:
+            continue  # banks, insurers, funds and lenders: the model doesn't fit
         s = snapshot(f, c["price"])
         v = value(f, s, p)
         if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:
+            continue
+        if v.downside > p.max_loss:
             continue
         z, fs = s.altman_z, s.fscore
         if z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore):

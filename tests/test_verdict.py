@@ -31,7 +31,7 @@ def test_sell_when_well_above_base_value():
 
 
 def test_trim_when_near_fair_value():
-    v = judge(snap(price=15), val(price=15), weight=0.05, p=P)
+    v = judge(snap(price=15), val(bear=11, price=15), weight=0.05, p=P)
     assert v.action == "TRIM"
 
 
@@ -48,7 +48,7 @@ def test_sell_distressed_weak_business_with_little_upside():
 
 
 def test_hold_distressed_but_deeply_undervalued_with_warning():
-    v = judge(snap(price=6, altman_z=1.2, fscore=2), val(base=14, bear=3, price=6), weight=0.05, p=P)
+    v = judge(snap(price=6, altman_z=1.2, fscore=2), val(base=14, bear=4.5, price=6), weight=0.05, p=P)
     assert v.action == "HOLD"
     assert v.warnings
 
@@ -82,3 +82,34 @@ def test_review_for_banks_and_insurers():
 def test_moderate_profile_is_stricter_on_size():
     v = judge(snap(price=9), val(base=14, bear=8, price=9), weight=0.15, p=PROFILES["moderate"])
     assert v.action == "TRIM"
+
+
+def test_sell_when_bear_case_loss_beyond_limit_and_upside_too_small():
+    # bear case -50%, upside +40%: beyond the 35% loss limit and gain < 2x loss
+    v = judge(snap(price=10), val(base=14, bear=5, bull=18, price=10), weight=0.05, p=P)
+    assert v.action == "SELL"
+    assert "35%" in v.reasons[0]
+
+
+def test_trim_when_bear_case_loss_beyond_limit_but_upside_large():
+    # bear case -40%, upside +150%: a big asymmetric bet, so keep it but small
+    v = judge(snap(price=10), val(base=25, bear=6, bull=30, price=10), weight=0.05, p=P)
+    assert v.action == "TRIM"
+    assert "35%" in v.reasons[0]
+
+
+def test_no_add_when_bear_case_loss_beyond_limit():
+    v = judge(snap(price=9), val(base=30, bear=5, bull=35, price=9), weight=0.05, p=P)
+    assert v.action != "ADD"
+
+
+def test_loss_limit_is_configurable():
+    from valuehunter.config import profile
+    p = profile("aggressive", max_loss=0.60)
+    v = judge(snap(price=10), val(base=14, bear=5, bull=18, price=10), weight=0.05, p=p)
+    assert v.action != "SELL" or "35%" not in v.reasons[0]
+
+
+def test_warns_when_almost_too_cheap():
+    v = judge(snap(price=2), val(base=14, bear=1.9, bull=18, price=2), weight=0.05, p=P)
+    assert any("too cheap" in w for w in v.warnings)

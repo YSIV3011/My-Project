@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from valuehunter.config import PROFILES
 from valuehunter.prices import Quote
 from valuehunter.screen import periods, rank, stage1
@@ -60,3 +62,19 @@ def test_rank_scores_and_explains():
     assert [c["ticker"] for c in ranked] == ["X", "Y"]
     assert 0 < ranked[1]["score"] < ranked[0]["score"] <= 100
     assert set(ranked[0]["score_parts"]) == {"value", "quality", "safety", "size"}
+
+
+def test_portfolio_bear_case_loss_is_weighted():
+    from valuehunter.report import bear_case_loss
+    positions = [{"weight": 0.5, "valuation": {"downside": 0.4}}, {"weight": 0.3, "valuation": {"downside": 0.1}},
+                 {"weight": 0.1, "valuation": None}]
+    assert bear_case_loss(positions) == pytest.approx(0.5 * 0.4 + 0.3 * 0.1)
+
+
+def test_stage2_skips_funds_without_industry_code(company):
+    from valuehunter.screen import stage2
+    cand = {"ticker": "FUND", "cik": 9, "name": "Fund", "exchange": "NYSE", "price": 2.0, "price_date": "2026-12-10"}
+    out = stage2([cand], P, facts_for=lambda cik: company(), sic_for=lambda cik: (None, ""))
+    assert out == []
+    out = stage2([cand], P, facts_for=lambda cik: company(), sic_for=lambda cik: (3577, "Computers"))
+    assert [o["ticker"] for o in out] == ["FUND"]

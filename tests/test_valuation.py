@@ -100,3 +100,13 @@ def test_base_value_never_below_net_current_assets(company):
     f = company(operating_income=5, net_income=2, current_assets=2000, total_liabilities=500)
     v = value(f, snapshot(f, price=10.0), P)
     assert v.base >= (2000 - 500) / 100
+
+
+def test_values_scaled_to_parent_share_of_profit(company):
+    whole = company()
+    part = company()
+    part.series["profit_loss"] = {("2025-01-01", "2025-12-31"): 200.0}   # parent keeps half
+    v1 = value(whole, snapshot(whole, price=10.0), P)
+    v2 = value(part, snapshot(part, price=10.0), P)
+    assert v2.epv == pytest.approx(v1.epv / 2)
+    assert any("minority" in n for n in v2.notes)

@@ -18,6 +18,23 @@ def _sub(a, b):
     return None if a is None or b is None else a - b
 
 
+def effective_capex(capex: float | None, d_and_a: float | None, investing_cf: float | None,
+                    acquisitions: float | None = None) -> float | None:
+    """Reported capex, unless it is missing or implausibly low next to depreciation (car fleets, oil wells
+    and the like are often bought under other labels): then total investing outflow less money spent
+    buying other companies, or 80% of depreciation."""
+    da = d_and_a or 0.0
+    if capex is not None and capex > 0 and capex >= 0.5 * da:
+        return capex
+    cands = [capex or 0.0]
+    if investing_cf is not None and investing_cf < 0:
+        cands.append(max(-investing_cf - max(acquisitions or 0.0, 0.0), 0.0))
+    elif da > 0:
+        cands.append(0.8 * da)
+    best = max(cands)
+    return best if (best or capex is not None) else None
+
+
 @dataclass
 class Snapshot:
     price: float
@@ -63,6 +80,8 @@ class Snapshot:
     fscore: int | None = None
     fscore_detail: dict | None = None
     altman_z: float | None = None
+    capex_estimated: bool = False
+    parent_share: float = 1.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -73,7 +92,9 @@ def snapshot(f: Fundamentals, price: float) -> Snapshot:
     mcap = price * shares if shares else None
     cash = (f.at_balance("cash") or 0.0) + (f.at_balance("short_investments") or 0.0)
     debt = f.total_debt()
-    ocf, capex, sbc = f.ttm("ocf"), f.ttm("capex"), f.ttm("sbc") or 0.0
+    ocf, reported_capex, sbc = f.ttm("ocf"), f.ttm("capex"), f.ttm("sbc") or 0.0
+    capex = effective_capex(reported_capex, f.ttm("d_and_a"), f.ttm("investing_cf"),
+                            f.ttm("acquisitions"))
     fcf = None if ocf is None else ocf - (capex or 0.0)
     equity = f.at_balance("equity")
     ta = f.at_balance("total_assets")
@@ -109,6 +130,10 @@ def snapshot(f: Fundamentals, price: float) -> Snapshot:
     s.net_debt_ebitda = _div(debt - cash, ebitda) if (ebitda or 0) > 0 else None
     s.current_ratio = _div(ca, s.current_liabilities)
     s.debt_to_equity = _div(debt, equity) if (equity or 0) > 0 else None
+    s.capex_estimated = capex is not None and capex != reported_capex
+    ni, pl = s.net_income, f.ttm("profit_loss")
+    if ni and pl and ni > 0 and pl > 0 and ni < 0.95 * pl:
+        s.parent_share = ni / pl
     s.fscore, s.fscore_detail = piotroski(f)
     s.altman_z = altman_z(s)
     return s

@@ -56,3 +56,26 @@ def test_snapshot_handles_missing_liabilities_total(company):
     f.series["equity_incl_nci"] = {(None, "2025-12-31"): 700.0}
     s = snapshot(f, price=20.0)
     assert s.total_liabilities == 1200 - 700
+
+
+def test_effective_capex_falls_back_when_capex_missing_or_implausible():
+    from valuehunter.metrics import effective_capex
+    assert effective_capex(0, 10, -50) == 50          # car-rental style: fleet buys under investing
+    assert effective_capex(None, 100, None) == 80     # no investing data: 80% of depreciation
+    assert effective_capex(30, 25, -100) == 30        # plausible capex is kept
+    assert effective_capex(None, 100, -600, 500) == 100   # buying a company is not capex
+
+
+def test_snapshot_uses_effective_capex(company):
+    f = company(capex=0)
+    f.series["investing_cf"] = {("2025-01-01", "2025-12-31"): -90.0}
+    s = snapshot(f, price=20.0)
+    assert s.capex == 90
+    assert s.capex_estimated
+
+
+def test_parent_share_of_consolidated_profit(company):
+    f = company()
+    f.series["profit_loss"] = {("2025-01-01", "2025-12-31"): 400.0}   # parent keeps 100 of 400
+    assert snapshot(f, price=20.0).parent_share == pytest.approx(0.25)
+    assert snapshot(company(), price=20.0).parent_share == 1.0

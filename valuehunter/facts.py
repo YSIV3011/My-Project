@@ -36,6 +36,10 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     ]),
     "capex": (DURATION, [
         "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
+        "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToAcquireOilAndGasProperty",
+    ]),
+    "acquisitions": (DURATION, [
+        "PaymentsToAcquireBusinessesNetOfCashAcquired", "PaymentsToAcquireBusinessesGross",
     ]),
     "d_and_a": (DURATION, [
         "DepreciationDepletionAndAmortization", "DepreciationAndAmortization",
@@ -50,6 +54,8 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     "dividends": (DURATION, ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"]),
     "buybacks": (DURATION, ["PaymentsForRepurchaseOfCommonStock"]),
     "diluted_shares_avg": (DURATION, ["WeightedAverageNumberOfDilutedSharesOutstanding"]),
+    "profit_loss": (DURATION, ["ProfitLoss"]),  # consolidated profit, minority holders' share included
+    "investing_cf": (DURATION, ["NetCashProvidedByUsedInInvestingActivities"]),
     # balance sheet (instants)
     "cash": (INSTANT, [
         "CashAndCashEquivalentsAtCarryingValue",
@@ -65,10 +71,12 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     "total_liabilities": (INSTANT, ["Liabilities"]),
     "liabilities_and_equity": (INSTANT, ["LiabilitiesAndStockholdersEquity"]),
     "equity": (INSTANT, [
-        "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        "StockholdersEquity", "PartnersCapital", "MembersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     ]),
     "equity_incl_nci": (INSTANT, [
-        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "StockholdersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+        "PartnersCapitalIncludingPortionAttributableToNoncontrollingInterest", "StockholdersEquity",
     ]),
     "retained_earnings": (INSTANT, ["RetainedEarningsAccumulatedDeficit"]),
     "goodwill": (INSTANT, ["Goodwill"]),
@@ -125,6 +133,7 @@ class Fundamentals:
     name: str
     series: dict[str, dict[tuple, float]] = field(default_factory=dict)
     dei_shares: dict[str, float] = field(default_factory=dict)
+    investment_company: bool = False  # funds and business development companies report "net investment income"
 
     # ---- durations -------------------------------------------------------
     def annual(self, key: str) -> list[tuple[str, float]]:
@@ -229,6 +238,7 @@ def extract(companyfacts: dict) -> Fundamentals:
                     merged[k] = float(f["val"])
         if merged:
             out.series[key] = merged
+    out.investment_company = any(k.startswith("NetInvestmentIncome") for k in gaap)
     dei = facts.get("dei", {})
     if DEI_SHARES in dei:
         for (_, end), f in _dedupe(_units(dei[DEI_SHARES])).items():

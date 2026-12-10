@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 import os
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Iterable, Protocol
 
@@ -81,10 +81,15 @@ class TiingoPrices:
         out = {}
         for row in r.json():
             px = row.get("tngoLast") or row.get("last") or row.get("prevClose")
-            if px:
-                out[norm_ticker(str(row["ticker"]))] = Quote(
-                    float(px), str(row.get("timestamp", ""))[:10], self.name)
-        return out
+            when = str(row.get("timestamp") or "")[:10]
+            if px and when:
+                out[norm_ticker(str(row["ticker"]))] = Quote(float(px), when, self.name)
+        if not out:
+            return out
+        # the feed also lists delisted and foreign tickers with months-old prices: keep the last week only
+        newest = date.fromisoformat(max(q.date for q in out.values()))
+        cutoff = (newest - timedelta(days=7)).isoformat()
+        return {t: q for t, q in out.items() if q.date >= cutoff}
 
     def quotes(self, tickers):
         out = {}

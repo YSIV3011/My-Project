@@ -41,17 +41,34 @@ Add `--profile moderate` only if the owner asks for less risk. Results: `out/rev
 
 ## 4. Check the flagged names against the news
 
-The model only sees filings. For every SELL, TRIM and ADD, and the top five opportunities,
-search the web for the last 90 days: earnings surprises, guidance changes, lawsuits, fraud
-allegations, dilution or debt raises, takeover offers, management exits. Write what changes the
-picture, one short sentence each, with the date, to `out/notes.json` as
-`{"TICKER": ["Nov 12: ..."]}`, then `python -m valuehunter.sync annotate out/review.json out/notes.json`.
+The model only sees filings. For every SELL, TRIM and ADD, and every opportunity (the list is
+short), search the web for the last 90 days: earnings surprises, guidance changes, lawsuits, fraud
+allegations, dilution or debt raises, takeover offers, management exits, spin-offs, lost customers.
+Also compare each price with `TiingoPrices().quotes([...])`: a price far below the usual range
+means something happened. Write what changes the picture, one short sentence each, with the date,
+to `out/notes.json`:
+
+```json
+{"TICKER": {"verdict": "ok | caution | set_aside", "notes": ["Nov 12: ..."]}}
+```
+
+- `set_aside`: the trailing figures no longer describe the business (spin-off or split, a lost
+  major customer, consolidates a company it barely owns, a pending sale at a fixed price). The
+  idea moves to the app's "Set aside" list with the reason. Holdings are never removed.
+- `caution`: real but worth knowing first (guidance cut, heavy debt, one-off gains in the figures,
+  event-driven outcome). Shown in yellow on the card.
+- A plain list of notes (no verdict) still works.
+
+Then `python -m valuehunter.sync annotate out/review.json out/notes.json`.
 Say plainly when news contradicts a verdict (for example a buyout offer above the bull value).
+Traps seen in the first run (Dec 2026): Corteva after its seed spin-off, Verra Mobility after
+losing Avis, Immersion consolidating Barnes & Noble Education.
 
 ## 5. Publish
 
 `list_files` on the app, then `publish_files` with slug and base_version, files
-`[{"as": "data/review.json", "path": "<abs path>/out/review.json"}]` (patch mode keeps the page).
+`[{"as": "data/review.json", "path": "<abs path>/out/review.json"}]` (patch mode keeps the page;
+add `{"as": "index.html", "path": "<abs path>/app/index.html"}` only if the page changed).
 Then `python -m valuehunter.sync archive` to keep a dated copy in `out/history/`.
 
 ## 6. Tell the owner

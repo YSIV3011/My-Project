@@ -57,6 +57,10 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
     if oe is not None and oe < 0:
         warnings.append("Burning cash: free cash flow after stock pay is negative")
 
+    if v.margin_of_safety is not None and v.margin_of_safety > 0.8:
+        warnings.insert(0, "Looks almost too cheap (price under a fifth of the estimate): usually a one-off, a spin-off, "
+                           "a pending deal or a data quirk. Check the filings and news before acting.")
+
     # 1. peaked
     if price >= v.bull:
         return Verdict("SELL", [f"Price {_money(price)} is above even the optimistic value {_money(v.bull)}: "
@@ -72,6 +76,16 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
         if v.upside < p.distress_upside_ok:
             return Verdict("SELL", [f"{msg}, and only {_pct(v.upside)} upside to the estimated value."], warnings)
         warnings.insert(0, f"{msg}. Held only because upside is {_pct(v.upside)}: keep the position small.")
+    if v.downside > p.max_loss:
+        fall = f"Could fall {_pct(-v.downside)} in the bear case ({_money(v.bear)}), beyond your {p.max_loss:.0%} loss limit"
+        if v.reward_risk is None or v.reward_risk < p.loss_trim_ratio:
+            return Verdict("SELL", [f"{fall}, and the {_pct(v.upside)} upside doesn't make up for it."], warnings)
+        if weight < p.small_position:
+            warnings.insert(0, f"{fall}. Upside is {_pct(v.upside)}, and at {weight:.0%} of the portfolio the "
+                               "position is already small: don't add.")
+        else:
+            return Verdict("TRIM", [f"{fall}. The upside ({_pct(v.upside)}) is big enough to keep it, "
+                                    f"but only as a small position (under {p.small_position:.0%})."], warnings)
     if (v.upside > 0 and v.downside >= p.big_downside and v.reward_risk is not None
             and v.reward_risk < p.reward_risk_min):
         return Verdict("SELL", [f"Risk out of proportion: {_pct(-v.downside)} to the bear case "
@@ -88,7 +102,7 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
 
     # 4. add
     quality_ok = fs is None or fs >= p.min_fscore_add
-    if v.margin_of_safety >= p.add_mos and quality_ok and not distressed:
+    if v.margin_of_safety >= p.add_mos and quality_ok and not distressed and v.downside <= p.max_loss:
         fs_txt = "" if fs is None else f", F-score {fs}/9"
         return Verdict("ADD", [f"Trading {v.margin_of_safety:.0%} below the estimated value {_money(v.base)}"
                                f" ({_pct(v.upside)} upside{fs_txt})."], warnings)

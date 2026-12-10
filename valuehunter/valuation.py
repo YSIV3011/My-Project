@@ -6,7 +6,7 @@ from statistics import mean
 
 from .config import Profile
 from .facts import Fundamentals
-from .metrics import Snapshot
+from .metrics import Snapshot, effective_capex
 
 
 def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fade_years: int = 5) -> float:
@@ -80,7 +80,9 @@ def owner_earnings(f: Fundamentals, s: Snapshot, p: Profile) -> float | None:
 
 def _owner_earnings_history(f: Fundamentals, s: Snapshot) -> list[float]:
     ocf, capex, sbc = dict(f.annual("ocf")), dict(f.annual("capex")), dict(f.annual("sbc"))
-    hist = [ocf[e] - capex.get(e, 0.0) - sbc.get(e, 0.0) for e in sorted(ocf)[-2:]]
+    da, inv, acq = dict(f.annual("d_and_a")), dict(f.annual("investing_cf")), dict(f.annual("acquisitions"))
+    hist = [ocf[e] - (effective_capex(capex.get(e), da.get(e), inv.get(e), acq.get(e)) or 0.0) - sbc.get(e, 0.0)
+            for e in sorted(ocf)[-2:]]
     if s.owner_earnings is not None and s.period_end and s.period_end not in ocf:
         hist.append(s.owner_earnings)
     elif not hist and s.owner_earnings is not None:
@@ -96,6 +98,14 @@ def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
         return v
     net_cash = s.cash - s.debt
     r, tg = p.discount_rate, p.terminal_growth
+    sh_all = sh
+    if s.parent_share < 1.0:
+        # minority holders own part of the consolidated business: count only the parent's share
+        sh = sh / s.parent_share
+        v.notes.append(f"Keeps about {s.parent_share:.0%} of its consolidated profit (minority holders own the rest): "
+                       "earnings-based values scaled down")
+    if s.capex_estimated:
+        v.notes.append("Capital spending isn't reported as such: estimated from total investing cash flow or depreciation")
 
     # earnings power: normalised margin x current revenue, no growth
     margins = _margins(f)
@@ -122,8 +132,8 @@ def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
     elif oe is not None:
         v.notes.append("Owner earnings are negative: no cash-flow valuation")
 
-    v.ncav_ps = None if s.ncav is None else s.ncav / sh
-    v.tangible_bv_ps = None if s.tangible_equity is None else s.tangible_equity / sh
+    v.ncav_ps = None if s.ncav is None else s.ncav / sh_all
+    v.tangible_bv_ps = None if s.tangible_equity is None else s.tangible_equity / sh_all
     floor = max(v.ncav_ps or 0.0, 0.0)
 
     earning = [x for x in (v.epv, v.dcf_base) if x is not None and x > 0]

@@ -22,6 +22,9 @@ class Profile:
     distress_upside_ok: float = 0.50  # a distressed stock is held only if upside is at least this
     reward_risk_min: float = 0.5      # SELL when upside / downside falls below this ...
     big_downside: float = 0.30        # ... and the downside is at least this big
+    max_loss: float = 0.35            # owner's limit: largest bear-case loss accepted on one stock
+    loss_trim_ratio: float = 2.0      # beyond the limit, keep (trimmed) only if upside >= this x the loss
+    small_position: float = 0.05      # below this weight a beyond-limit stock is already small: hold
     max_position: float = 0.20
     # screen
     mcap_min: float = 50e6
@@ -35,7 +38,7 @@ PROFILES: dict[str, Profile] = {
     "aggressive": Profile(name="aggressive"),
     "moderate": Profile(
         name="moderate", add_mos=0.35, min_fscore_add=6, weak_fscore=4, distress_upside_ok=1.0,
-        reward_risk_min=1.0, big_downside=0.20, max_position=0.10, mcap_min=300e6, mcap_max=200e9,
+        reward_risk_min=1.0, big_downside=0.20, max_loss=0.25, max_position=0.10, mcap_min=300e6, mcap_max=200e9,
         screen_min_mos=0.35, allow_grey_zone=False,
         weights={"value": 0.35, "quality": 0.30, "safety": 0.30, "size": 0.05},
     ),

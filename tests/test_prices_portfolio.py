@@ -31,7 +31,7 @@ def test_tiingo_without_key_sends_no_auth_header():
 
 def test_tiingo_bulk_maps_all_tickers():
     get = lambda u, h: resp(200, [{"ticker": "abc", "tngoLast": 5.0, "timestamp": "2026-12-09T20:00:00Z"},
-                                  {"ticker": "brk-b", "last": None, "prevClose": 400.0, "timestamp": ""}])
+                                  {"ticker": "brk-b", "last": None, "prevClose": 400.0, "timestamp": "2026-12-08T20:00:00Z"}])
     b = TiingoPrices(key="k", get=get).bulk()
     assert b["ABC"].price == 5.0 and b["BRK-B"].price == 400.0
 
@@ -80,3 +80,10 @@ def test_tickers_are_normalised_to_dash_form(tmp_path):
     p.write_text("symbol,qty\nbrk.b,1\nBF/B,2\n")
     holdings, _ = load(p)
     assert [h.ticker for h in holdings] == ["BRK-B", "BF-B"]
+
+
+def test_tiingo_bulk_drops_stale_quotes():
+    get = lambda u, h: resp(200, [{"ticker": "new", "last": 5.0, "timestamp": "2026-12-10T20:00:00Z"},
+                                  {"ticker": "old", "last": 9.0, "timestamp": "2026-09-30T20:00:00Z"}])
+    b = TiingoPrices(key="k", get=get).bulk()
+    assert "NEW" in b and "OLD" not in b

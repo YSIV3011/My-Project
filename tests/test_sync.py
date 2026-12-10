@@ -33,3 +33,21 @@ def test_annotate_adds_research_notes(tmp_path):
     assert annotate(rev, notes) == 2
     r = json.loads(rev.read_text())
     assert r["portfolio"]["positions"][0]["research"] == ["CEO resigned in November"]
+
+
+def test_annotate_verdicts_set_aside_opportunities_but_never_holdings(tmp_path):
+    rev = tmp_path / "r.json"
+    rev.write_text(json.dumps({"portfolio": {"positions": [{"ticker": "AAA"}]},
+                               "opportunities": [{"ticker": "BBB"}, {"ticker": "CCC"}, {"ticker": "DDD"}]}))
+    notes = tmp_path / "n.json"
+    notes.write_text(json.dumps({
+        "AAA": {"verdict": "set_aside", "notes": ["Spun off its main business"]},
+        "BBB": {"verdict": "set_aside", "notes": ["Lost its biggest customer"]},
+        "CCC": {"verdict": "caution", "notes": ["Guidance cut"]},
+    }))
+    assert annotate(rev, notes) == 3
+    r = json.loads(rev.read_text())
+    assert r["portfolio"]["positions"][0]["research_verdict"] == "set_aside"
+    assert [o["ticker"] for o in r["opportunities"]] == ["CCC", "DDD"]
+    assert r["opportunities"][0]["research_verdict"] == "caution"
+    assert r["set_aside"][0]["ticker"] == "BBB" and r["set_aside"][0]["research"] == ["Lost its biggest customer"]

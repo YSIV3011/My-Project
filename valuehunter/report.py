@@ -32,6 +32,16 @@ METRIC_KEYS = ("ev_ebit", "fcf_yield", "earnings_yield", "pe", "pb", "ptb", "roi
                "fscore_detail", "altman_z", "market_cap", "revenue", "ebit", "owner_earnings", "cash", "debt")
 
 
+def bear_case_loss(positions: list[dict]) -> float:
+    """Portfolio loss if every valued holding fell to its bear-case value (cash and unvalued holdings flat)."""
+    total = 0.0
+    for p in positions:
+        v = p.get("valuation") or {}
+        if p.get("action") != "REVIEW" and p.get("weight") and v.get("downside") is not None:
+            total += p["weight"] * v["downside"]
+    return total
+
+
 def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: SecClient, p: Profile) -> dict:
     companies = sec.companies()
     rows = []
@@ -70,7 +80,7 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
             sic = int(sub["sic"]) if sub.get("sic") else None
             s = snapshot(f, price)
             v = value(f, s, p)
-            verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic)
+            verdict = judge(s, v, pos["weight"] or 0.0, p, sic=6799 if f.investment_company else sic)
             pos.update(action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
                        notes=v.notes, industry=sub.get("sicDescription") or "", period_end=s.period_end,
                        balance_date=s.balance_date,
@@ -85,6 +95,7 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
     for x in positions:
         counts[x["action"]] = counts.get(x["action"], 0) + 1
     return {"total_value": total, "cash": cash, "cash_weight": cash / total if total else None,
+            "bear_case_loss": bear_case_loss(positions),
             "counts": counts, "positions": positions}
 
 
