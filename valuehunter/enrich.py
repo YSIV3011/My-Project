@@ -5,7 +5,9 @@ import sys
 from datetime import date
 
 from .facts import extract
+from .config import profile
 from .plan import conviction
+from .uncertainty import uncertainty
 from .sec import SecClient, SecError
 from .signals import accounting_flags, filing_events, insiders, trend
 
@@ -59,6 +61,7 @@ def _lines(sig: dict) -> tuple[list[str], list[str]]:
 
 def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=print) -> None:
     today = today or date.today()
+    prof = profile((review.get("profile") or {}).get("name") or "aggressive")
     companies = sec.companies()
     bench = tiingo.history("SPY") if tiingo else []
     if bench:
@@ -81,6 +84,8 @@ def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=
         for f in sig["red_flags"]:
             if f not in target:
                 target.append(f)
+        mcap = item.get("market_cap") or (item.get("metrics") or {}).get("market_cap")
+        item["uncertainty"] = uncertainty(item.get("valuation") or {}, sig.get("trend"), mcap, prof)
         item["conviction"], item["conviction_why"] = conviction(item)
     opps = review.get("opportunities")
     if opps:

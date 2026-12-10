@@ -59,6 +59,18 @@ def trend_hold(item: dict) -> str | None:
             f"Waiting for it to climb back above its 50-day average (${t['ma50']:,.2f}).")
 
 
+def discount_hold(item: dict) -> str | None:
+    """Why a stock isn't cheap enough for how uncertain its value is, or None."""
+    u = item.get("uncertainty") or {}
+    mos = item.get("mos")
+    if mos is None:
+        mos = (item.get("valuation") or {}).get("margin_of_safety")
+    if not u.get("required") or mos is None or mos >= u["required"]:
+        return None
+    return (f"Needs a {u['required']:.0%} discount for its {u['band']} uncertainty, has {mos:.0%}: "
+            f"waiting for a lower price")
+
+
 def suggested_weight(item: dict, p: Profile) -> float:
     """Full size is the largest weight whose bear case costs at most position_risk of the portfolio,
     capped at max_position, then scaled by conviction. Rounded to half a percent."""
@@ -143,6 +155,9 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
 
     for pos in positions:                                  # top up holdings marked ADD first
         need = pos["target_weight"] - (pos.get("weight") or 0.0)
+        if need > 0.0049 and free > 0 and discount_hold(pos):
+            held_back.append({"ticker": pos["ticker"], "reason": discount_hold(pos)})
+            continue
         if need > 0.0049 and free > 0 and trend_hold(pos):
             watch.append({"ticker": pos["ticker"], "reason": trend_hold(pos)})
             continue
@@ -165,8 +180,11 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         o["conviction"], o["conviction_why"] = conviction(o)
         # only ideas that have passed a news check get money
         if sw >= p.min_position and o.get("research_verdict") in ("ok", "caution"):
+            short = discount_hold(o)
             hold = trend_hold(o)
-            if hold:
+            if short:
+                held_back.append({"ticker": o["ticker"], "reason": short})
+            elif hold:
                 watch.append({"ticker": o["ticker"], "reason": hold})
             else:
                 ideas.append(o)

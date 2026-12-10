@@ -43,7 +43,9 @@ class Profile:
     # screen
     mcap_min: float = 50e6
     mcap_max: float = 10e9
-    screen_min_mos: float = 0.30
+    screen_min_mos: float = 0.20      # screen floor; the discount actually required depends on uncertainty
+    uncertainty_discounts: dict = field(default_factory=lambda: {"low": 0.20, "medium": 0.30, "high": 0.40,
+                                                                 "very high": 0.50})
     allow_grey_zone: bool = True
     weights: dict = field(default_factory=lambda: {"value": 0.40, "quality": 0.30, "safety": 0.15, "size": 0.15})
 

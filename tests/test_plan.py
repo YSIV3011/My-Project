@@ -83,3 +83,12 @@ def test_plan_puts_falling_ideas_on_the_watch_list():
     plan = make_plan(pf, [falling], P)
     assert not [m for m in plan["moves"] if m["move"] == "buy"]
     assert plan["watch"][0]["ticker"] == "FALL" and "200-day" in plan["watch"][0]["reason"]
+
+
+def test_plan_holds_back_ideas_below_their_required_discount():
+    pf = {"total_value": 10000, "cash_weight": 0.5, "positions": []}
+    idea = item(ticker="UNC", why=["cheap"], research_verdict="ok", mos=0.32,
+                uncertainty={"band": "high", "required": 0.40, "why": []})
+    plan = make_plan(pf, [idea], P)
+    assert not [m for m in plan["moves"] if m["move"] == "buy"]
+    assert plan["held_back"][0]["ticker"] == "UNC" and "40%" in plan["held_back"][0]["reason"]
