@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 from .facts import extract
 from .config import profile
 from .plan import conviction
 from .uncertainty import uncertainty
+from .marketdata import EARNINGS_WINDOW, flag_earnings
 from .methods import apply as apply_methods
 from .sec import SecClient, SecError
 from .signals import accounting_flags, filing_events, insiders, trend
@@ -60,7 +61,7 @@ def _lines(sig: dict) -> tuple[list[str], list[str]]:
     return good, bad[:6]
 
 
-def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=print) -> None:
+def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=print, finnhub=None) -> None:
     today = today or date.today()
     prof = profile((review.get("profile") or {}).get("name") or "aggressive")
     companies = sec.companies()
@@ -89,6 +90,10 @@ def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=
         item["uncertainty"] = uncertainty(item.get("valuation") or {}, sig.get("trend"), mcap, prof)
         item["conviction"], item["conviction_why"] = conviction(item)
     apply_methods([x for x, _ in items if x.get("valuation") is not None or x.get("mos") is not None])
+    if finnhub:
+        cal = finnhub.earnings(today, today + timedelta(days=EARNINGS_WINDOW))
+        flag_earnings([x for x, _ in items], cal, today)
+        log(f"earnings calendar: {sum(1 for x, _ in items if x.get('earnings'))} stocks report within two weeks")
     opps = review.get("opportunities")
     if opps:
         for o in opps:

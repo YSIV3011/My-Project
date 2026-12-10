@@ -120,8 +120,10 @@ def main(argv: list[str] | None = None) -> int:
     out = report.build(portfolio, scr, p, SOURCES, notes)
     if getattr(a, "signals", False):
         tiingo = next((src for src in chain.providers if getattr(src, "name", "") == "tiingo"), None)
-        enrich(out, sec, tiingo, log=lambda m: print(m, file=sys.stderr))
+        from .marketdata import Finnhub
+        enrich(out, sec, tiingo, log=lambda m: print(m, file=sys.stderr), finnhub=Finnhub())
         SOURCES.append("SEC EDGAR filings and Form 4 insider trades (www.sec.gov)")
+        SOURCES.append("Finnhub earnings calendar (finnhub.io)")
     if getattr(a, "state", None):
         finalize(out, a.state, p)
     _write(a.out, out)
