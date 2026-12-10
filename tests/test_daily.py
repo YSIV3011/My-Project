@@ -58,3 +58,50 @@ def test_idea_set_aside_on_its_first_day_never_enters_the_track_record(tmp_path)
     r2 = review([idea("AAA")])
     finalize(r2, tmp_path, P, today="2026-12-10")
     assert r2["scorecard"] is None and r2["set_aside"][0]["ticker"] == "AAA"
+
+
+def test_books_track_our_picks_and_the_magic_formula_picks():
+    from valuehunter.daily import track_books
+    h: dict = {}
+    d1 = review([dict(idea(t), rank_score=s, magic_pct=m) for t, s, m in
+                 [("A", 90, 0.1), ("B", 80, 0.9), ("C", 70, 0.8), ("D", 60, 0.7), ("E", 50, 0.6),
+                  ("F", 40, 0.5), ("G", 30, 1.0)]], spy=500)
+    d1["plan"] = {"watch": [{"ticker": "B"}], "held_back": [{"ticker": "C"}]}
+    track_books(h, d1, "2026-12-10")
+    assert set(h["books"]["ours"]) == {"A", "D", "E", "F", "G"}
+    assert set(h["books"]["magic"]) == {"G", "B", "C", "D", "E"}
+    assert h["books"]["ours"]["A"]["first_price"] == 10.0 and h["books"]["ours"]["A"]["first_spy"] == 500
+    d2 = review([dict(idea(t, price=p), rank_score=s, magic_pct=m) for t, p, s, m in
+                 [("A", 12.0, 90, 0.1), ("D", 9.0, 60, 0.7), ("E", 11.0, 50, 0.6), ("F", 10.0, 40, 0.5),
+                  ("H", 10.0, 35, 0.2), ("G", 15.0, 10, 1.0)]], spy=510)
+    d2["plan"] = {"watch": [], "held_back": []}
+    d2["opportunities"] = [o for o in d2["opportunities"] if o["ticker"] != "G"]       # G stops passing
+    track_books(h, d2, "2026-12-11")
+    ours = h["books"]["ours"]
+    assert ours["A"]["last_price"] == 12.0 and ours["A"]["last_spy"] == 510 and ours["A"]["status"] == "active"
+    assert ours["G"]["status"] == "dropped" and ours["G"]["last_price"] == 10.0 and ours["H"]["first_date"] == "2026-12-11"
+    sc = scorecard(dict(h, ideas={"A": {"first_date": "2026-12-10", "last_date": "2026-12-11", "first_price": 10,
+                                        "last_price": 12, "first_spy": 500, "last_spy": 510, "status": "active"}}))
+    o = sc["books"]["ours"]
+    # A +20%, D -10%, E +10%, F 0%, G 0% (dropped, frozen), H 0% (new today)
+    assert o["picks"] == 6 and o["avg_return"] == pytest.approx((0.2 - 0.1 + 0.1) / 6, abs=1e-4)
+    assert o["avg_spy"] == pytest.approx((0.02 * 4 + 0 + 0) / 6, abs=1e-4)
+    assert sc["books"]["magic"]["picks"] >= 5
+
+
+def test_method_log_is_dated_and_sourced():
+    from datetime import date
+    from valuehunter.method_log import METHOD_LOG
+    assert len(METHOD_LOG) >= 7
+    for e in METHOD_LOG:
+        assert set(e) == {"date", "change", "why", "source"} and all(e.values())
+        date.fromisoformat(e["date"])
+    text = " ".join(e["change"].lower() for e in METHOD_LOG)
+    for word in ("sector", "trend", "special dividend", "uncertainty", "research", "published methods", "withholding"):
+        assert word in text
+
+
+def test_finalize_publishes_the_method_log(tmp_path):
+    r = review([idea("AAA")])
+    finalize(r, tmp_path, P, today="2026-12-10")
+    assert r["method_log"] and r["method_log"][0]["date"]

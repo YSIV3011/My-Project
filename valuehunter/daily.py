@@ -14,6 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from .config import Profile
+from .method_log import METHOD_LOG
 from .plan import conviction, make_plan
 
 RECHECK_DAYS = 7          # re-check news on a stock at least this often
@@ -168,6 +169,45 @@ def record(history: dict, review: dict, today: str) -> dict:
     return history
 
 
+BOOK_SIZE = 5
+
+
+def _book_update(book: dict, picks: dict[str, float], spy, today: str) -> None:
+    for t, price in picks.items():
+        rec = book.get(t)
+        if rec is None or rec.get("status") == "dropped":
+            rec = book[t] = {"first_date": today, "first_price": price, "first_spy": spy, "status": "active"}
+        rec.update(last_date=today, last_price=price, last_spy=spy)
+    for t in [t for t, r in book.items() if r.get("first_date") == today and t not in picks]:
+        del book[t]                                  # picked and unpicked on the same day: never held
+    for r in book.values():
+        if r["status"] == "active" and r["last_date"] != today:
+            r.update(status="dropped", dropped_date=today)
+
+
+def track_books(history: dict, review: dict, today: str) -> None:
+    """Two paper books from the same candidates: our top 5 that pass the plan's gates, and the top 5 by
+    Greenblatt's Magic Formula. Each pick is priced from the day it enters to the day it leaves."""
+    spy = (review.get("benchmark") or {}).get("price")
+    plan = review.get("plan") or {}
+    blocked = {x["ticker"] for x in (plan.get("watch") or []) + (plan.get("held_back") or [])}
+    opps = [o for o in review.get("opportunities") or [] if o.get("price")]
+    ours = sorted((o for o in opps if o["ticker"] not in blocked),
+                  key=lambda o: o.get("rank_score", o.get("score", 0)), reverse=True)[:BOOK_SIZE]
+    magic = sorted((o for o in opps if o.get("magic_pct") is not None),
+                   key=lambda o: o["magic_pct"], reverse=True)[:BOOK_SIZE]
+    books = history.setdefault("books", {"ours": {}, "magic": {}})
+    _book_update(books.setdefault("ours", {}), {o["ticker"]: o["price"] for o in ours}, spy, today)
+    _book_update(books.setdefault("magic", {}), {o["ticker"]: o["price"] for o in magic}, spy, today)
+
+
+def _book_summary(book: dict) -> dict:
+    rets = [r["last_price"] / r["first_price"] - 1 for r in book.values() if r.get("first_price")]
+    spys = [r["last_spy"] / r["first_spy"] - 1 for r in book.values() if r.get("first_spy") and r.get("last_spy")]
+    return {"picks": len(rets), "avg_return": round(sum(rets) / len(rets), 4) if rets else None,
+            "avg_spy": round(sum(spys) / len(spys), 4) if spys else None}
+
+
 def scorecard(history: dict) -> dict | None:
     """Every idea scored from the day it was flagged to today (or to the day it was dropped),
     against the S&P 500 (SPY) over the same days."""
@@ -186,7 +226,9 @@ def scorecard(history: dict) -> dict | None:
     scored = [x for x in rows if x["spy"] is not None]
     rows.sort(key=lambda x: x["return"], reverse=True)
     first = min(x["from"] for x in rows)
+    books = {k: _book_summary(b) for k, b in (history.get("books") or {}).items()}
     return {"since": first, "ideas": n, "avg_return": round(sum(x["return"] for x in rows) / n, 4),
+            "books": books,
             "avg_spy": round(sum(x["spy"] for x in scored) / len(scored), 4) if scored else None,
             "hit_rate": round(sum(1 for x in scored if x["beat"]) / len(scored), 4) if scored else None,
             "rows": rows}
@@ -202,7 +244,9 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
     review["changes"] = changes(review, history, today)
     review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p)
     record(history, review, today)
+    track_books(history, review, today)
     review["scorecard"] = scorecard(history)
+    review["method_log"] = METHOD_LOG
     review["research_queue"] = research_queue(review)
     review["review_date"] = today
     state.mkdir(parents=True, exist_ok=True)
