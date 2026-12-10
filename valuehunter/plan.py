@@ -118,10 +118,29 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
                           "why": (pos.get("reasons") or [""])[0]})
             free += w - t
         after.append((t, pos))
+    sector_w: dict[str, float] = {}
+    for w, it in after:
+        k = it.get("sector") or "Other"
+        sector_w[k] = sector_w.get(k, 0.0) + w
+    held_back: list[dict] = []
+
+    def room(it: dict, want: float) -> float:
+        """The part of `want` that keeps the item's sector within the cap ("Other" is never capped)."""
+        k = it.get("sector") or "Other"
+        if k == "Other":
+            return want
+        return max(0.0, min(want, p.max_sector - sector_w.get(k, 0.0)))
+
     for pos in positions:                                  # top up holdings marked ADD first
         need = pos["target_weight"] - (pos.get("weight") or 0.0)
         if need > 0.0049 and free > 0:
-            take = min(need, free)
+            take = room(pos, min(need, free))
+            if take <= 0.0049:
+                held_back.append({"ticker": pos["ticker"], "reason": f"Its sector, {pos.get('sector') or 'Other'}, "
+                                  f"is already at the {p.max_sector:.0%} limit"})
+                continue
+            k = pos.get("sector") or "Other"
+            sector_w[k] = sector_w.get(k, 0.0) + take
             moves.append({"ticker": pos["ticker"], "move": "add", "from": pos["weight"], "to": pos["weight"] + take,
                           "why": (pos.get("reasons") or [""])[0]})
             free -= take
@@ -139,9 +158,15 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
     for o in ideas:
         if free < p.min_position or new >= p.max_new_positions:
             break
-        take = min(o["suggested_weight"], free)
+        take = room(o, min(o["suggested_weight"], free))
         if take < p.min_position:
+            if min(o["suggested_weight"], free) >= p.min_position:
+                k = o.get("sector") or "Other"
+                held_back.append({"ticker": o["ticker"], "reason": f"Its sector, {k}, would pass "
+                                  f"{p.max_sector:.0%} of the portfolio"})
             continue
+        k = o.get("sector") or "Other"
+        sector_w[k] = sector_w.get(k, 0.0) + take
         moves.append({"ticker": o["ticker"], "move": "buy", "from": 0.0, "to": take,
                       "why": (o.get("why") or [""])[0]})
         after.append((take, o))
@@ -154,7 +179,8 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         m["shares"] = round(m["amount"] / price, 2) if price else None
         m["price"] = price
     cash_after = max(free, 0.0) + p.cash_reserve
-    return {"moves": moves, "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
+    return {"moves": moves, "held_back": held_back,
+            "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
             "note": _note(total, positions, p)}
 
 

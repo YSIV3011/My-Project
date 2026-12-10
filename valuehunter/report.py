@@ -23,7 +23,7 @@ from .facts import extract
 from .metrics import snapshot
 from .portfolio import Holding
 from .sec import SecClient, SecError
-from .sectors import kind as sector_kind
+from .sectors import broad, kind as sector_kind
 from .valuation import VALUATION_KEYS, value
 from .verdict import judge
 
@@ -84,7 +84,8 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
             s = snapshot(f, price)
             v = value(f, s, p, kind=k)
             verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic, kind=k)
-            pos.update(action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
+            pos.update(sic=sic, sector=broad(sic),
+                       action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
                        notes=v.notes, industry=sub.get("sicDescription") or "", period_end=s.period_end,
                        balance_date=s.balance_date,
                        valuation={k: getattr(v, k) for k in VALUATION_KEYS},

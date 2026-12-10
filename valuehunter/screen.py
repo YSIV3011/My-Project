@@ -16,7 +16,7 @@ from .metrics import snapshot
 from .prices import Quote
 from .sec import SecClient, SecError
 from .valuation import VALUATION_KEYS, value
-from .sectors import kind as sector_kind
+from .sectors import broad, kind as sector_kind
 from .verdict import DISTRESS_Z, SAFE_Z, judge
 
 LISTED = {"NYSE", "Nasdaq", "CBOE", "TXSE"}
@@ -188,7 +188,7 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             continue
         out.append({
             "ticker": c["ticker"], "name": f.name or c["name"], "cik": c["cik"], "exchange": c["exchange"],
-            "industry": industry, "sic": sic, "price": c["price"], "price_date": c["price_date"],
+            "industry": industry, "sic": sic, "sector": broad(sic), "price": c["price"], "price_date": c["price_date"],
             "market_cap": s.market_cap, "mos": v.margin_of_safety, "upside": v.upside, "downside": v.downside,
             "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z,
             "valuation": {k: getattr(v, k) for k in VALUATION_KEYS},

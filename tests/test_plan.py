@@ -61,3 +61,16 @@ def test_plan_note_reflects_the_owners_tax_position():
     small = {**pf, "positions": [{**pf["positions"][0], "value": 20000}]}
     assert "estate tax" not in make_plan(small, [], P)["note"]
     assert "Mind taxes" in make_plan(small, [], replace(P, taxed_on_gains=True))["note"]
+
+
+def test_sector_cap_blocks_buys_but_never_forces_sales():
+    pf = {"total_value": 10000, "cash_weight": 0.5, "positions": [
+        {**item(ticker="A"), "action": "HOLD", "weight": 0.20, "sector": "Information Technology", "reasons": ["ok"]},
+        {**item(ticker="B"), "action": "HOLD", "weight": 0.20, "sector": "Information Technology", "reasons": ["ok"]}]}
+    opps = [item(ticker="IT1", why=["cheap"], research_verdict="ok", sector="Information Technology"),
+            item(ticker="EN1", why=["cheap"], research_verdict="ok", sector="Energy")]
+    plan = make_plan(pf, opps, P)
+    buys = {m["ticker"] for m in plan["moves"] if m["move"] == "buy"}
+    assert "IT1" not in buys and "EN1" in buys
+    assert any(h["ticker"] == "IT1" and "sector" in h["reason"] for h in plan["held_back"])
+    assert not [m for m in plan["moves"] if m["move"] in ("sell", "trim")]

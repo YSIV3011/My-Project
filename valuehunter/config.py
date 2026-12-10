@@ -28,6 +28,7 @@ class Profile:
     loss_trim_ratio: float = 2.0      # beyond the limit, keep (trimmed) only if upside >= this x the loss
     small_position: float = 0.05      # below this weight a beyond-limit stock is already small: hold
     max_position: float = 0.20
+    max_sector: float = 0.40          # at most this share of the portfolio in one broad sector
     # plan: sizing and moves
     position_risk: float = 0.06       # a position's bear-case loss may cost at most this share of the portfolio
     min_position: float = 0.03        # don't suggest buys smaller than this

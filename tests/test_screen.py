@@ -78,3 +78,4 @@ def test_stage2_skips_funds_without_industry_code(company):
     assert out == []
     out = stage2([cand], P, facts_for=lambda cik: company(), sic_for=lambda cik: (3577, "Computers"))
     assert [o["ticker"] for o in out] == ["FUND"]
+    assert out[0]["sector"] == "Information Technology"
