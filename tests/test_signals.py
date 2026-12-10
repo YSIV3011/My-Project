@@ -69,3 +69,18 @@ def test_trend_measures_momentum_drawdown_and_knife():
     assert k["falling_knife"] and k["max_drawdown"] < -0.3
     assert trend(up[:30]) is None
     assert trend(up, bench=up)["beta"] == pytest.approx(1.0)
+
+
+def test_trend_flags_downtrend_and_turn():
+    from valuehunter.signals import trend
+    falling = [(f"d{i:03d}", 100 - i * 0.2) for i in range(260)]
+    t = trend(falling)
+    assert t["downtrend"] is True and t["turned"] is False
+    rebound = falling[:-20] + [(f"r{i:03d}", 60 + i * 1.5) for i in range(20)]
+    assert trend(rebound)["turned"] is True
+
+
+def test_short_history_has_no_trend_gate():
+    from valuehunter.signals import trend
+    t = trend([(f"d{i:03d}", 10.0 + i * 0.01) for i in range(120)])
+    assert t["ma200"] is None and t["downtrend"] is None and t["ma50"] is not None

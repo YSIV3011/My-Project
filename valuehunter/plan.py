@@ -50,6 +50,15 @@ def conviction(item: dict) -> tuple[float, list[str]]:
     return max(0.3, min(1.1, round(c, 3))), why
 
 
+def trend_hold(item: dict) -> str | None:
+    """Why a cheap stock waits on the watch list, or None if its trend allows buying."""
+    t = ((item.get("signals") or {}).get("trend")) or {}
+    if not (t.get("downtrend") and not t.get("turned")):
+        return None
+    return (f"Still falling: below its 200-day average (${t['ma200']:,.2f}) and lower than 3 months ago. "
+            f"Waiting for it to climb back above its 50-day average (${t['ma50']:,.2f}).")
+
+
 def suggested_weight(item: dict, p: Profile) -> float:
     """Full size is the largest weight whose bear case costs at most position_risk of the portfolio,
     capped at max_position, then scaled by conviction. Rounded to half a percent."""
@@ -123,6 +132,7 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         k = it.get("sector") or "Other"
         sector_w[k] = sector_w.get(k, 0.0) + w
     held_back: list[dict] = []
+    watch: list[dict] = []
 
     def room(it: dict, want: float) -> float:
         """The part of `want` that keeps the item's sector within the cap ("Other" is never capped)."""
@@ -133,6 +143,9 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
 
     for pos in positions:                                  # top up holdings marked ADD first
         need = pos["target_weight"] - (pos.get("weight") or 0.0)
+        if need > 0.0049 and free > 0 and trend_hold(pos):
+            watch.append({"ticker": pos["ticker"], "reason": trend_hold(pos)})
+            continue
         if need > 0.0049 and free > 0:
             take = room(pos, min(need, free))
             if take <= 0.0049:
@@ -152,7 +165,11 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         o["conviction"], o["conviction_why"] = conviction(o)
         # only ideas that have passed a news check get money
         if sw >= p.min_position and o.get("research_verdict") in ("ok", "caution"):
-            ideas.append(o)
+            hold = trend_hold(o)
+            if hold:
+                watch.append({"ticker": o["ticker"], "reason": hold})
+            else:
+                ideas.append(o)
     ideas.sort(key=lambda o: o.get("rank_score", o.get("score", 0)), reverse=True)
     new = 0
     for o in ideas:
@@ -179,7 +196,7 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         m["shares"] = round(m["amount"] / price, 2) if price else None
         m["price"] = price
     cash_after = max(free, 0.0) + p.cash_reserve
-    return {"moves": moves, "held_back": held_back,
+    return {"moves": moves, "held_back": held_back, "watch": watch,
             "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
             "note": _note(total, positions, p)}
 

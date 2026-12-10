@@ -74,3 +74,12 @@ def test_sector_cap_blocks_buys_but_never_forces_sales():
     assert "IT1" not in buys and "EN1" in buys
     assert any(h["ticker"] == "IT1" and "sector" in h["reason"] for h in plan["held_back"])
     assert not [m for m in plan["moves"] if m["move"] in ("sell", "trim")]
+
+
+def test_plan_puts_falling_ideas_on_the_watch_list():
+    pf = {"total_value": 10000, "cash_weight": 0.5, "positions": []}
+    falling = item(ticker="FALL", why=["cheap"], research_verdict="ok",
+                   signals={"trend": {"downtrend": True, "turned": False, "ma50": 9.5, "ma200": 12.0}})
+    plan = make_plan(pf, [falling], P)
+    assert not [m for m in plan["moves"] if m["move"] == "buy"]
+    assert plan["watch"][0]["ticker"] == "FALL" and "200-day" in plan["watch"][0]["reason"]
