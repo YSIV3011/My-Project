@@ -58,6 +58,21 @@ button.b.pri{background:var(--yel);color:#0b1433;border-color:var(--yel);font-we
 .kv{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px}.kv b{font-variant-numeric:tabular-nums;white-space:nowrap}
 #ai{white-space:pre-wrap;background:#0e1838;border-radius:8px;padding:12px;margin-top:10px;display:none}
 details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+details summary::before{content:"\25B8";margin-right:8px;display:inline-block;transition:transform .15s}details[open]>summary::before{transform:rotate(90deg)}
+.today{display:grid;gap:8px;margin:0;padding:0;list-style:none}.today li{background:var(--panel);border-radius:8px;padding:10px 14px}
+.lnk{background:none;border:0;color:inherit;font:inherit;text-align:start;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+a{color:var(--c3)}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:12px 0 18px}
+.cmp>div{background:var(--panel);border-radius:10px;padding:14px}.cmp b{font:800 24px/1.15 "Red Hat Display",sans-serif;display:block;margin:4px 0}.arrow{color:var(--ink3);font-weight:500}
+.mv{font-weight:700;font-size:12px;padding:3px 8px;border-radius:5px;text-transform:uppercase;white-space:nowrap}
+.mv.sell{background:var(--d2);color:#fff}.mv.trim{background:var(--d1);color:#fff}.mv.buy,.mv.add{background:var(--c2);color:#fff}
+tr[data-t]{cursor:pointer}tr[data-t]:hover td{background:#16224f}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{font-size:12px;line-height:1.4;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
+.chip.good{border-color:var(--aq);color:var(--aq)}.chip.bad{border-color:var(--yel);color:var(--yel)}
+.good{color:var(--aq)}
+svg.chart{width:100%;height:190px;display:block;margin:10px 0 4px;overflow:visible}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 24px}
+h4{margin:16px 0 4px;font:800 16px "Red Hat Display",sans-serif}
 @media(max-width:600px){.addrow{grid-template-columns:1fr 1fr}.addrow .wide{grid-column:1/-1}.cell{min-height:104px}.row{grid-template-columns:52px minmax(0,1fr)}.axis{margin-left:62px}
 table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.cell{transition:filter .15s}.cell:hover{filter:brightness(1.12)}}
@@ -76,6 +91,16 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></header>
 
 <section class="band" style="background:#0e1838"><div class="wrap">
+  <h2>Since the last review</h2><p class="sub" id="todaysub"></p><ul class="today" id="today"></ul>
+</div></section>
+
+<section class="band" id="planband"><div class="wrap">
+  <h2>The plan</h2><p class="sub" id="plansub"></p><div class="cmp" id="cmp"></div>
+  <table class="stack"><thead><tr><th>Move</th><th>Stock</th><th class="n">Weight</th><th class="n">Amount</th><th class="n">About</th><th>Why</th></tr></thead><tbody id="moves"></tbody></table>
+  <p class="small" id="plannote"></p>
+</div></section>
+
+<section class="band" style="background:#0e1838"><div class="wrap">
   <h2>What to do</h2><div class="acts" id="acts"></div>
 </div></section>
 
@@ -91,8 +116,13 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 </div></section>
 
 <section class="band"><div class="wrap">
+  <h2>Track record</h2><p class="sub" id="scsub"></p><div class="cmp" id="sccmp"></div>
+  <table class="stack"><thead><tr><th>Idea</th><th>Flagged</th><th>Status</th><th class="n">Return</th><th class="n">S&amp;P 500</th></tr></thead><tbody id="scrows"></tbody></table>
+</div></section>
+
+<section class="band" style="background:#0e1838"><div class="wrap">
   <h2>Your holdings</h2>
-  <p class="sub" id="hsub">Keep this list current. Claude reads it at the start of every review.</p>
+  <p class="sub" id="hsub">Your Interactive Brokers positions are read at every review. Use this list for holdings at other brokers, or to note why you own something.</p>
   <table class="stack"><thead><tr><th>Ticker</th><th class="n">Shares</th><th class="n">Cost / share</th><th>Why you own it</th><th></th></tr></thead><tbody id="hrows"></tbody></table>
   <form class="addrow" id="addf"><input id="fT" placeholder="Ticker" aria-label="Ticker" required><input id="fS" placeholder="Shares" inputmode="decimal" aria-label="Shares" required><input id="fC" placeholder="Cost / share" inputmode="decimal" aria-label="Cost per share"><input id="fN" class="wide" placeholder="Why you own it (optional)" aria-label="Why you own it"><button class="b pri">Save</button></form>
   <details style="margin-top:14px"><summary>Paste a list from your broker</summary>
@@ -102,7 +132,7 @@ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-bl
   </details>
 </div></section>
 
-<section class="band" style="background:#0e1838"><div class="wrap">
+<section class="band"><div class="wrap">
   <details><summary>How the verdicts work</summary><div id="rules" class="sub"></div></details>
   <p class="small" id="foot"></p>
 </div></section>
@@ -119,6 +149,9 @@ const money=x=>num(x)?"$"+x.toLocaleString(undefined,{minimumFractionDigits:2,ma
 const big=x=>!num(x)?"–":Math.abs(x)>=1e12?"$"+(x/1e12).toFixed(2)+"T":Math.abs(x)>=1e9?"$"+(x/1e9).toFixed(1)+"B":Math.abs(x)>=1e6?"$"+(x/1e6).toFixed(0)+"M":"$"+Math.round(x).toLocaleString();
 const pct=(x,s)=>num(x)?(s&&x>0?"+":"")+(x*100).toFixed(0)+"%":"–";
 const fx=(x,d=1)=>num(x)?x.toFixed(d):"–";
+const pct1=(x,s)=>num(x)?(s&&x>0?"+":"")+(x*100).toFixed(1)+"%":"–";
+const findT=t=>(R.portfolio?.positions||[]).find(p=>p.ticker===t)||(R.opportunities||[]).find(p=>p.ticker===t)||(R.set_aside||[]).find(p=>p.ticker===t);
+const isOpp=p=>!(R.portfolio?.positions||[]).includes(p);
 const BINS=[[.6,"c3",1],[.8,"c2",0],[.95,"c1",0],[1.05,"n",0],[1.15,"d1",0],[1.4,"d2",0],[1/0,"d3",1]];
 const tone=r=>{for(const [lim,c,dark] of BINS) if(r<lim) return {c:`var(--${c})`,ink:dark?"#0b1433":"#fff"};return {c:"var(--n)",ink:"#fff"}};
 const ratio=p=>p.action!=="REVIEW"&&p.valuation&&num(p.valuation.base)&&p.valuation.base>0&&num(p.price)?p.price/p.valuation.base:null;
@@ -157,7 +190,7 @@ function render(){
   $("subtitle").textContent=`Review of ${d.toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})} · ${prof.name||""} risk profile · ${P.length} holdings`;
   const valued=P.filter(p=>ratio(p)!=null&&p.value);const wv=valued.reduce((s,p)=>s+p.value,0);
   const wr=wv?valued.reduce((s,p)=>s+ratio(p)*p.value,0)/wv:null;
-  $("kpis").innerHTML=[[big(pf.total_value),"portfolio value"],[wr?`${Math.round(wr*100)}¢`:"–","paid per $1 of estimated value"],[pct(pf.cash_weight),"in cash"],...(num(pf.bear_case_loss)?[[pct(-pf.bear_case_loss),"if every bear case hit at once"]]:[]),[String((R.opportunities||[]).length),"new opportunities"]]
+  $("kpis").innerHTML=[[big(pf.total_value),"portfolio value"],[wr?`${Math.round(wr*100)}¢`:"–","paid per $1 of estimated value"],...(num(R.plan?.before?.expected_return)?[[pct1(R.plan.before.expected_return),"expected return a year at today's prices"]]:[]),[pct(pf.cash_weight),"in cash"],...(num(pf.bear_case_loss)?[[pct(-pf.bear_case_loss),"if every bear case hit at once"]]:[]),[String((R.opportunities||[]).length),"new opportunities"]]
    .map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
   $("field").innerHTML=P.map((p,i)=>{const r=ratio(p),t=r==null?{c:"var(--n)",ink:"#fff"}:tone(r);
     return `<button class="cell" data-i="${i}" style="flex-grow:${Math.max(1,Math.round((p.weight||.02)*100))};background:${t.c};color:${t.ink}"><span class="t">${esc(p.ticker)}</span><span><span class="a">${esc(p.action)}</span><br><span class="r">${r==null?"no estimate":`price ${Math.round(r*100)}% of value`} · ${pct(p.weight)}</span></span></button>`}).join("")||'<p class="sub">Add your holdings below, then ask Claude to run a review.</p>';
@@ -175,11 +208,33 @@ function render(){
     return `<div class="row" data-t="${esc(p.ticker)}"><b>${esc(p.ticker)}</b><div class="track"><span class="px" style="left:${X(1)}%"></span><span class="span" style="left:${X(b)}%;width:${Math.max(.5,X(u)-X(b))}%"></span><span class="base" style="left:${X(m)}%"></span></div></div>`}).join("")||'<p class="sub">No valued holdings yet.</p>';
   $("rng").querySelectorAll(".row").forEach(el=>{const p=P.find(q=>q.ticker===el.dataset.t),v=p.valuation;
     el.onmousemove=e=>showTip(e,`<b>${esc(p.ticker)}</b> price ${esc(money(p.price))}<br>Bear ${esc(money(v.bear))} · base ${esc(money(v.base))} · bull ${esc(money(v.bull))}`);el.onmouseleave=hideTip});
+  const CH=R.changes||[],Q=R.research_queue||[];
+  const checked=[...P,...(R.opportunities||[])].filter(p=>p.research_checked).length;
+  $("todaysub").textContent=(R.review_date?`Review of ${R.review_date}. `:"")+(checked?`${checked} stocks have a news check on file${Q.length?`; still to check: ${Q.join(", ")}`:", all current"}.`:"");
+  $("today").innerHTML=CH.map(c=>`<li>${c.ticker&&findT(c.ticker)?`<button class="lnk" data-t="${esc(c.ticker)}">${esc(c.text)}</button>`:esc(c.text)}${c.url?` · <a href="${esc(c.url)}" target="_blank" rel="noopener">filing</a>`:""}</li>`).join("")||"<li>Nothing material changed since the last review.</li>";
+  $("today").querySelectorAll("[data-t]").forEach(el=>el.onclick=()=>{const x=findT(el.dataset.t);open(x,isOpp(x))});
+  const PL=R.plan;$("planband").style.display=PL?"":"none";
+  if(PL){const b=PL.before,a=PL.after;
+    $("plansub").textContent=`Sales and trims fund the best-ranked ideas that passed the news check. Each is sized so its bear case costs at most ${pct(prof.position_risk)} of the portfolio, capped at ${pct(prof.max_position)}, then scaled by conviction.`;
+    $("cmp").innerHTML=[["Expected return a year",pct1(b.expected_return),pct1(a.expected_return)],["Loss if every bear case hit",pct(-b.bear_case_loss),pct(-a.bear_case_loss)],["Largest position",pct(b.largest_position),pct(a.largest_position)]]
+      .map(([l,x,y])=>`<div><span class="small">${esc(l)}</span><b>${esc(x)} <span class="arrow">→</span> ${esc(y)}</b><span class="small">today → after the plan</span></div>`).join("");
+    $("moves").innerHTML=(PL.moves||[]).map(m=>`<tr data-t="${esc(m.ticker)}"><td><span class="mv ${esc(m.move)}">${esc(m.move)}</span></td><td><b>${esc(m.ticker)}</b></td><td class="n">${pct(m.from)} → ${pct(m.to)}</td><td class="n">${m.amount<0?"−":"+"}${esc(money(Math.abs(m.amount)))}</td><td class="n">${num(m.shares)?esc(Math.abs(m.shares).toFixed(Math.abs(m.shares)<10?2:0))+" sh":"–"}</td><td class="small">${esc(m.why||"")}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">No changes needed today.</td></tr>';
+    $("moves").querySelectorAll("tr[data-t]").forEach(el=>el.onclick=()=>{const x=findT(el.dataset.t);open(x,isOpp(x))});
+    $("plannote").textContent=PL.note||"";}
+  const SC=R.scorecard;
+  $("scsub").textContent=SC?`Every idea since ${SC.since}, from the day it was flagged to today (or the day it was dropped), against the S&P 500 over the same days. This is how the method earns your trust, or doesn't.`
+    :"Starts with this review: every idea is tracked from the day it's flagged, against the S&P 500 over the same days.";
+  const SC0=SC&&(SC.rows||[]).every(r=>!r.return&&!r.spy);
+  if(SC0)$("scsub").textContent=`Every idea is tracked from the day it's flagged (first: ${SC.since}) against the S&P 500 over the same days. Returns start counting from the next review.`;
+  $("sccmp").innerHTML=SC0?"":SC?[["Ideas tracked",String(SC.ideas)],["Average return",pct1(SC.avg_return,1)],["S&P 500, same days",pct1(SC.avg_spy,1)],["Beat the S&P",num(SC.hit_rate)?pct(SC.hit_rate):"–"]].map(([l,x])=>`<div><span class="small">${esc(l)}</span><b>${esc(x)}</b></div>`).join(""):"";
+  $("scrows").innerHTML=SC?(SC.rows||[]).map(r=>`<tr><td><b>${esc(r.ticker)}</b> <span class="small">${esc(r.name)}</span></td><td>${esc(r.from)}</td><td>${esc(r.status==="active"?"still an idea":"dropped "+(r.to||""))}</td><td class="n ${r.beat?"good":""}">${esc(pct1(r.return,1))}</td><td class="n">${esc(pct1(r.spy,1))}</td></tr>`).join(""):"";
   const O=R.opportunities;
   $("opsub").textContent=O==null?"The market screen needs a price feed. Ask Claude to set one up (a free Tiingo key), then run a review with the screen.":
     O.length?"Ranked by a score that weighs how cheap the stock is (40%), business quality and improvement (30%), balance-sheet safety (15%) and small size (15%). Tap one for the full figures.":"The last screen found nothing cheap enough. That happens near market highs.";
   $("ops").innerHTML=(O||[]).map((o,i)=>`<button class="op" data-i="${i}"><h3>${esc(o.ticker)} <span class="sub" style="font:500 15px 'Red Hat Text'">${esc(o.name)}</span></h3><span class="small">${esc(o.industry||"")} · ${esc(big(o.market_cap))}</span>
-    <div class="meter" aria-hidden="true"><i style="width:${Math.max(2,Math.min(100,o.score))}%"></i></div><span class="small">Score ${esc(fx(o.score))} · ${esc(pct(o.mos))} below value · ${esc(pct(o.upside,1))} upside · ${esc(pct(-o.downside))} to bear case</span>
+    <div class="meter" aria-hidden="true"><i style="width:${Math.max(2,Math.min(100,o.score))}%"></i></div><span class="small">Score ${esc(fx(o.rank_score??o.score))}${num(o.conviction)?` · conviction ${esc(fx(o.conviction,2))}`:""} · ${esc(pct(o.mos))} below value · ${esc(pct(o.upside,1))} upside · ${esc(pct(-o.downside))} to bear case</span>
+    ${num(o.suggested_weight)&&o.suggested_weight>0?`<p class="small">Size up to <b>${esc(pct1(o.suggested_weight))}</b> of the portfolio${num(o.valuation?.implied_return)?` · about ${esc(pct(o.valuation.implied_return))} a year if the price never re-rates`:""}</p>`:""}
+    <div class="chips">${(o.evidence_for||[]).slice(0,2).map(t=>`<span class="chip good">${esc(t)}</span>`).join("")}${(o.evidence_against||[]).slice(0,2).map(t=>`<span class="chip bad">${esc(t)}</span>`).join("")}</div>
     <ul>${(o.why||[]).slice(0,3).map(w=>`<li>${esc(w)}</li>`).join("")}</ul>${o.research_verdict==="caution"?`<div class="warn"><b>Caution from the news check:</b> ${esc((o.research||[])[0]||"")}</div>`:""}${(o.risks||[]).slice(0,2).map(w=>`<div class="warn">${esc(w)}</div>`).join("")}</button>`).join("");
   const SA=R.set_aside||[];
   $("aside").innerHTML=SA.length?`<h3 class="asideh">Set aside after the news check</h3><p class="sub">These passed the numbers but the figures no longer describe the business. Tap one to see why.</p><div class="sa">${SA.map((o,i)=>`<button class="saitem" data-i="${i}"><b>${esc(o.ticker)}</b> <span class="sub">${esc(o.name)}</span><br><span class="small">${esc((o.research||[])[0]||"")}</span></button>`).join("")}</div>`:"";
@@ -188,6 +243,9 @@ function render(){
   $("rules").innerHTML=`<ul><li><b>Sell, peaked:</b> price above the bull value, or more than ${pct(prof.sell_premium)} above the base value.</li>
    <li><b>Sell, too risky for the return:</b> signs of distress (Altman Z under 1.81 with a Piotroski F-score of ${esc(prof.weak_fscore)} or less) and under ${pct(prof.distress_upside_ok)} upside; or the fall to the bear value is ${esc(fx(1/(prof.reward_risk_min||.5),0))}x the rise to the base value and at least ${pct(prof.big_downside)}.</li>
    <li><b>Your loss limit:</b> a holding that could fall more than ${pct(prof.max_loss)} in its bear case is sold, unless the upside is at least ${esc(fx(prof.loss_trim_ratio,0))}x the loss; then it's trimmed to under ${pct(prof.small_position)} of the portfolio. Adds and new ideas must stay within the limit.</li>
+   <li><b>Expensive but still compounding:</b> a business earning at least ${pct(1.5*(prof.discount_rate||.1))} on new investment, whose price still implies at least ${pct1(prof.compounder_return_floor)} a year, is trimmed rather than sold.</li>
+   <li><b>Value:</b> earnings power with no growth; a growth value where growth costs what the company's return on new investment says it costs; and discounted owner earnings as the cash check. The price also gives an expected yearly return and the growth it needs.</li>
+   <li><b>Sizing:</b> each position's bear case may cost at most ${pct(prof.position_risk)} of the portfolio, capped at ${pct(prof.max_position)}, scaled by conviction (F-score, balance sheet, the news check, insider buying, red flags in filings and accounts, and price trend).</li>
    <li><b>Trim:</b> a position above ${pct(prof.max_position)} of the portfolio, or a price between the base value and the sell line.</li>
    <li><b>Add:</b> at least ${pct(prof.add_mos)} below the base value, F-score ${esc(prof.min_fscore_add)} or more, no distress, bear-case loss within ${pct(prof.max_loss)}.</li>
    <li><b>Values:</b> base blends earnings power (normalised operating margin × revenue, no growth, at a ${pct(prof.discount_rate)} required return) with discounted free cash flow after stock pay. High-return businesses lean on the cash-flow model, low-return ones get no credit for growth. Bear and bull flex growth by 4 points; net current assets set the floor.</li></ul>`;
@@ -195,12 +253,37 @@ function render(){
 }
 
 function kv(k,v){return `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`}
+function chart(p){
+  const pts=(p.chart||[]).filter(x=>num(x[1]));const v=p.valuation||{};if(pts.length<8)return "";
+  const W=700,H=190,L=4,Rm=92,T=8,B=22,ys=pts.map(x=>x[1]);
+  const lines=[["bear",v.bear,"var(--d3)"],["base",v.base,"var(--ink)"],["bull",v.bull,"var(--c3)"]].filter(l=>num(l[1])&&l[1]>0);
+  let lo=Math.min(...ys),hi=Math.max(...ys);const top=Math.max(hi,...lines.map(l=>l[1]).filter(x=>x<=hi*2.2)),bot=Math.min(lo,...lines.map(l=>l[1]).filter(x=>x>=lo*.4));
+  lo=bot*.95;hi=top*1.05;const X=i=>L+(W-L-Rm)*i/(pts.length-1),Y=y=>T+(H-T-B)*(1-(y-lo)/(hi-lo));
+  const path=pts.map((x,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(x[1]).toFixed(1)}`).join("");
+  const hl=lines.filter(l=>l[1]>=lo&&l[1]<=hi).map(([n,y,c])=>`<line x1="${L}" x2="${W-Rm}" y1="${Y(y)}" y2="${Y(y)}" stroke="${c}" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${W-Rm+6}" y="${Y(y)+4}" fill="${c}" font-size="12">${n} ${esc(money(y))}</text>`).join("");
+  const off=lines.filter(l=>l[1]>hi).map(([n,y])=>`${n} ${money(y)}`).join(", ");
+  return `<h4>Price, past year</h4><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly price of ${esc(p.ticker)} over the past year against the estimated values">${hl}<path d="${path}" fill="none" stroke="var(--yel)" stroke-width="2"/>
+   <text x="${L}" y="${H-4}" fill="var(--ink3)" font-size="12">${esc(pts[0][0])}</text><text x="${W-Rm}" y="${H-4}" fill="var(--ink3)" font-size="12" text-anchor="end">${esc(pts[pts.length-1][0])}</text></svg>
+   <p class="small">Yellow: weekly price. Dashed: the estimated bear, base and bull values today${off?` (off the top: ${esc(off)})`:""}.</p>`;
+}
+function signalsHtml(p){
+  const g=p.signals;if(!g)return "";const t=g.trend||{},ins=g.insiders||{},ac=g.accounts||{};const parts=[];
+  if((p.evidence_for||[]).length||(p.evidence_against||[]).length)parts.push(`<div class="cols"><div><h4 class="good">Evidence for</h4><ul>${(p.evidence_for||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li class='small'>Nothing beyond the valuation</li>"}</ul></div><div><h4 style="color:var(--yel)">Evidence against</h4><ul>${(p.evidence_against||[]).map(x=>`<li>${esc(x)}</li>`).join("")||"<li class='small'>Nothing flagged in filings, accounts or price</li>"}</ul></div></div>`);
+  if(num(p.conviction))parts.push(`<p class="small"><b>Conviction ${esc(fx(p.conviction,2))}</b>${(p.conviction_why||[]).length?": "+esc(p.conviction_why.join("; ")):""}</p>`);
+  if(num(t.ret_12m))parts.push(`<h4>Price trend</h4><div class="grid2">${kv("1 month",pct(t.ret_1m,1))}${kv("3 months",pct(t.ret_3m,1))}${kv("12 months",pct(t.ret_12m,1))}${kv("Momentum (12 months, skip last)",pct(t.momentum_12_1,1))}${kv("Below 52-week high",pct(t.off_high))}${kv("Worst fall in the year",pct(t.max_drawdown))}${kv("Volatility a year",pct(t.volatility))}${kv("Beta to the S&P 500",fx(t.beta,2))}</div>`);
+  const tr=(ins.trades||[]).slice(0,8);
+  parts.push(`<h4>Insiders, last 6 months</h4><p class="small">${ins.filings_read?`${esc(ins.filings_read)} Form 4 filings read. `:""}Bought ${esc(big(ins.buy_value||0))} (${esc(ins.buyers||0)} people) · sold ${esc(big(ins.sell_value||0))} (${esc(ins.sellers||0)} people, ${esc(big(ins.planned_sell_value||0))} under pre-set plans)</p>${tr.length?`<details><summary>Recent trades</summary><table><tbody>${tr.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.name)}<br><span class="small">${esc(x.title)}</span></td><td>${x.code==="P"?"<span class='good'>bought</span>":"sold"}${x.plan?" <span class='small'>(plan)</span>":""}</td><td class="n">${esc(big(x.value))}</td></tr>`).join("")}</tbody></table></details>`:""}`);
+  const ev=g.events||[];
+  if(ev.length)parts.push(`<details><summary>Filings, last 4 months (${ev.length})</summary><ul>${ev.map(e=>`<li>${esc(e.date)}: ${esc(e.text)} <span class="small">(${esc(e.form)}${e.severity==="red"?", red flag":""})</span> <a href="${esc(e.url)}" target="_blank" rel="noopener">open</a></li>`).join("")}</ul></details>`);
+  if(num(ac.accruals)||num(ac.beneish)||num(ac.dilution))parts.push(`<h4>Accounts</h4><div class="grid2">${kv("Accruals (profit minus cash, % of assets)",pct(ac.accruals,1))}${kv("Share count change, 1 year",pct(ac.dilution,1))}${kv("Beneish M-score (above -1.78 is a warning)",fx(ac.beneish,2))}</div>`);
+  return parts.join("");
+}
 let aiCtl=null;
 function open(p,isOp){
   if(!p)return;const v=p.valuation||{},m=p.metrics||{};
   const fd=m.fscore_detail?Object.entries(m.fscore_detail).map(([k,ok])=>`<li>${ok==null?"n/a":ok?"yes":"no"}: ${esc(k.replace(/_/g," "))}</li>`).join(""):"";
   const h=H[p.ticker],aside=p.research_verdict==="set_aside";
-  const research=(p.research||[]).length?`<p><b>From Claude's news and filings check${aside?": set aside":p.research_verdict==="caution"?": caution":""}</b></p><ul>${p.research.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"";
+  const research=(p.research||[]).length?`<p><b>From Claude's news and filings check${aside?": set aside":p.research_verdict==="caution"?": caution":""}</b>${p.research_checked?` <span class="small">(checked ${esc(p.research_checked)})</span>`:""}</p><ul>${p.research.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"";
   $("dbox").innerHTML=`<p><button class="b" id="dX" style="float:right">Close</button></p><h2 id="dT">${esc(p.ticker)} <span class="sub" style="font:500 18px 'Red Hat Text'">${esc(p.name)}</span></h2>
    <p>${aside?'<span class="pill SELL">SET ASIDE</span>':isOp?'<span class="pill ADD">IDEA</span>':`<span class="pill ${esc(p.action)}">${esc(p.action)}</span>`} ${esc(p.industry||"")}</p>
    ${aside?research+'<p class="small">What the numbers alone said (not reliable here):</p>':""}
@@ -209,7 +292,11 @@ function open(p,isOp){
    <div class="grid2">${kv("Price",money(p.price))}${kv("Bear / base / bull",[v.bear,v.base,v.bull].map(money).join(" / "))}${kv("Price vs estimated value",pct(-(v.margin_of_safety??p.mos),1))}${kv("Upside / downside",pct(v.upside??p.upside,1)+" / "+pct(-(v.downside??p.downside)))}
    ${kv("EV / operating profit",fx(m.ev_ebit))}${kv("Owner-earnings yield",pct(m.fcf_yield??p.oe_yield))}${kv("Return on capital",pct(m.roic??p.roic))}${kv("Price / earnings",fx(m.pe))}
    ${kv("F-score (0-9)",m.fscore??p.fscore??"–")}${kv("Altman Z",fx(m.altman_z??p.altman_z))}${kv("Net debt / EBITDA",fx(m.net_debt_ebitda))}${kv("Market value",big(m.market_cap??p.market_cap))}
-   ${p.weight!=null?kv("Share of portfolio",pct(p.weight)):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}</div>
+   ${p.weight!=null?kv("Share of portfolio",pct(p.weight)):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}
+   ${kv("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–")}${kv("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–")}
+   ${kv("Growth assumed (base)",pct(v.growth))}${kv("Return on new investment",pct(v.ronic))}
+   ${num(p.target_weight)?kv("Plan: target weight",pct1(p.target_weight)):num(p.suggested_weight)?kv("Suggested size",pct1(p.suggested_weight)):""}${num(p.conviction)?kv("Conviction (0.3-1.1)",fx(p.conviction,2)):""}</div>
+   ${chart(p)}${signalsHtml(p)}
    ${fd?`<details><summary>F-score checks</summary><ul>${fd}</ul></details>`:""}${(p.notes||[]).map(n=>`<p class="small">${esc(n)}</p>`).join("")}
    ${h?.thesis?`<p><b>Why you own it:</b> ${esc(h.thesis)}</p>`:""}
    <p><button class="b pri" id="ask">Ask Claude for a second opinion</button></p><div id="ai" aria-live="polite"></div>`;

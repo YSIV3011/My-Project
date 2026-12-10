@@ -38,6 +38,7 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
         "PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets",
         "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToAcquireOilAndGasProperty",
     ]),
+    "sga": (DURATION, ["SellingGeneralAndAdministrativeExpense", "GeneralAndAdministrativeExpense"]),
     "acquisitions": (DURATION, [
         "PaymentsToAcquireBusinessesNetOfCashAcquired", "PaymentsToAcquireBusinessesGross",
     ]),
@@ -57,6 +58,8 @@ CONCEPTS: dict[str, tuple[str, list[str]]] = {
     "profit_loss": (DURATION, ["ProfitLoss"]),  # consolidated profit, minority holders' share included
     "investing_cf": (DURATION, ["NetCashProvidedByUsedInInvestingActivities"]),
     # balance sheet (instants)
+    "receivables": (INSTANT, ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"]),
+    "ppe_net": (INSTANT, ["PropertyPlantAndEquipmentNet"]),
     "cash": (INSTANT, [
         "CashAndCashEquivalentsAtCarryingValue",
         "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash",
@@ -202,10 +205,16 @@ class Fundamentals:
 
     # ---- composites ------------------------------------------------------
     def total_debt(self) -> float:
-        short = self.at_balance("debt_short") or 0.0
-        total = self.at_balance("debt_total")
+        bd = self.balance_date()
+        return self.debt_at(bd, tol=100) if bd else 0.0
+
+    def debt_at(self, when: str, tol: int = 40) -> float:
+        def at(key):
+            return self.instant_at(key, when, tol=tol)
+        short = at("debt_short") or 0.0
+        total = at("debt_total")
         if total is None:
-            total = (self.at_balance("debt_noncurrent") or 0.0) + (self.at_balance("debt_current") or 0.0)
+            total = (at("debt_noncurrent") or 0.0) + (at("debt_current") or 0.0)
         return total + short
 
     def shares(self) -> float | None:

@@ -18,6 +18,9 @@ from .metrics import snapshot
 from .portfolio import load, norm_ticker
 from .prices import default_chain
 from .sec import SecClient
+from .daily import finalize
+from .enrich import enrich
+from .sectors import kind as sector_kind
 from .valuation import value
 from .verdict import judge
 
@@ -44,6 +47,17 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", default="out/review.json")
     r.add_argument("--top", type=int, default=25)
     r.add_argument("--shortlist", type=int, default=60)
+    r.add_argument("--signals", action="store_true",
+                   help="add filings, insider trades, accounting flags and price trends (slower)")
+    r.add_argument("--state", help="folder with history.json and research.json: adds what changed, "
+                                   "the plan and the track record")
+
+    d = sub.add_parser("daily", help="the full daily run: holdings, screen, signals, plan, changes, track record")
+    d.add_argument("--holdings", default="portfolio/holdings.csv")
+    d.add_argument("--out", default="out/review.json")
+    d.add_argument("--state", default="state")
+    d.add_argument("--top", type=int, default=25)
+    d.add_argument("--shortlist", type=int, default=120)
 
     s = sub.add_parser("screen", help="market screen only")
     s.add_argument("--out", default="out/review.json")
@@ -73,9 +87,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         f = extract(sec.companyfacts(co["cik"]))
         snap = snapshot(f, price)
-        val = value(f, snap, p)
         sic = sec.submissions(co["cik"]).get("sic")
-        verdict = judge(snap, val, 0.0, p, sic=int(sic) if sic else None)
+        sic = int(sic) if sic else None
+        k = sector_kind(sic, f.investment_company)
+        val = value(f, snap, p, kind=k)
+        verdict = judge(snap, val, 0.0, p, sic=sic, kind=k)
         print(json.dumps({"ticker": t, "name": co["name"], "price": price, "verdict": verdict.to_dict(),
                           "valuation": val.to_dict(),
                           "metrics": {k: getattr(snap, k) for k in report.METRIC_KEYS}}, indent=1, default=str))
@@ -83,7 +99,9 @@ def main(argv: list[str] | None = None) -> int:
 
     portfolio = None
     held: set[str] = set()
-    if a.cmd == "review":
+    if a.cmd == "daily":
+        a.screen = a.signals = True
+    if a.cmd in ("review", "daily"):
         holdings, cash = load(a.holdings)
         held = {h.ticker for h in holdings}
         quotes = chain.quotes([h.ticker for h in holdings if not h.price])
@@ -100,6 +118,12 @@ def main(argv: list[str] | None = None) -> int:
                              log=lambda m: print(m, file=sys.stderr))
             SOURCES.append("Tiingo IEX prices")
     out = report.build(portfolio, scr, p, SOURCES, notes)
+    if getattr(a, "signals", False):
+        tiingo = next((src for src in chain.providers if getattr(src, "name", "") == "tiingo"), None)
+        enrich(out, sec, tiingo, log=lambda m: print(m, file=sys.stderr))
+        SOURCES.append("SEC EDGAR filings and Form 4 insider trades (www.sec.gov)")
+    if getattr(a, "state", None):
+        finalize(out, a.state, p)
     _write(a.out, out)
     print(report.text_summary(out))
     for n in notes:

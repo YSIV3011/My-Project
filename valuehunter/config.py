@@ -11,11 +11,13 @@ class Profile:
     discount_rate: float = 0.10       # required annual return
     terminal_growth: float = 0.025
     tax_rate: float = 0.21
-    growth_cap: float = 0.12          # highest growth assumed for the next 5 years
+    growth_cap: float = 0.15          # highest growth assumed for the next 5 years
+    ronic_cap: float = 0.50           # highest return assumed on new investment
     growth_floor: float = -0.05
     scenario_spread: float = 0.04     # bull / bear growth = base +/- this
     # verdicts for holdings
     sell_premium: float = 0.15        # SELL when price is this far above base value
+    compounder_return_floor: float = 0.08  # ... but only TRIM a high-return business still compounding at this rate
     add_mos: float = 0.25             # ADD when price is at least this far below base value
     min_fscore_add: int = 4
     weak_fscore: int = 3
@@ -26,6 +28,12 @@ class Profile:
     loss_trim_ratio: float = 2.0      # beyond the limit, keep (trimmed) only if upside >= this x the loss
     small_position: float = 0.05      # below this weight a beyond-limit stock is already small: hold
     max_position: float = 0.20
+    # plan: sizing and moves
+    position_risk: float = 0.06       # a position's bear-case loss may cost at most this share of the portfolio
+    min_position: float = 0.03        # don't suggest buys smaller than this
+    max_new_positions: int = 5
+    cash_reserve: float = 0.02
+    cash_yield: float = 0.04
     # screen
     mcap_min: float = 50e6
     mcap_max: float = 10e9
@@ -37,8 +45,8 @@ class Profile:
 PROFILES: dict[str, Profile] = {
     "aggressive": Profile(name="aggressive"),
     "moderate": Profile(
-        name="moderate", add_mos=0.35, min_fscore_add=6, weak_fscore=4, distress_upside_ok=1.0,
-        reward_risk_min=1.0, big_downside=0.20, max_loss=0.25, max_position=0.10, mcap_min=300e6, mcap_max=200e9,
+        name="moderate", growth_cap=0.10, ronic_cap=0.30, compounder_return_floor=0.075, add_mos=0.35, min_fscore_add=6, weak_fscore=4, distress_upside_ok=1.0,
+        reward_risk_min=1.0, big_downside=0.20, max_loss=0.25, max_position=0.10, position_risk=0.03, mcap_min=300e6, mcap_max=200e9,
         screen_min_mos=0.35, allow_grey_zone=False,
         weights={"value": 0.35, "quality": 0.30, "safety": 0.30, "size": 0.05},
     ),

@@ -15,8 +15,9 @@ from .facts import Fundamentals, extract
 from .metrics import snapshot
 from .prices import Quote
 from .sec import SecClient, SecError
-from .valuation import value
-from .verdict import DISTRESS_Z, SAFE_Z, is_financial, judge
+from .valuation import VALUATION_KEYS, value
+from .sectors import kind as sector_kind
+from .verdict import DISTRESS_Z, SAFE_Z, judge
 
 LISTED = {"NYSE", "Nasdaq", "CBOE", "TXSE"}
 
@@ -167,8 +168,8 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             sic, industry = sic_for(c["cik"])
         except SecError:
             continue
-        if is_financial(sic) or sic is None or f.investment_company:
-            continue  # banks, insurers, funds and lenders: the model doesn't fit
+        if sic is None or sector_kind(sic, f.investment_company) != "operating":
+            continue  # banks, insurers, funds and lenders: the screen's cheapness tests don't fit
         s = snapshot(f, c["price"])
         v = value(f, s, p)
         if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:
@@ -180,7 +181,7 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             continue
         if not p.allow_grey_zone and (z is None or z < SAFE_Z):
             continue
-        verdict = judge(s, v, weight=0.0, p=p, sic=sic)
+        verdict = judge(s, v, weight=0.0, p=p, sic=sic, kind="operating")
         if verdict.action == "SELL":
             continue
         out.append({
@@ -188,8 +189,7 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             "industry": industry, "sic": sic, "price": c["price"], "price_date": c["price_date"],
             "market_cap": s.market_cap, "mos": v.margin_of_safety, "upside": v.upside, "downside": v.downside,
             "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z,
-            "valuation": {k: getattr(v, k) for k in ("method", "bear", "base", "bull", "epv", "dcf_base",
-                                                       "ncav_ps", "tangible_bv_ps", "growth")},
+            "valuation": {k: getattr(v, k) for k in VALUATION_KEYS},
             "metrics": {k: getattr(s, k) for k in ("ev_ebit", "pe", "pb", "ptb", "op_margin", "interest_coverage",
                                                     "net_debt_ebitda", "current_ratio", "period_end")},
             "why": _why(c, s, v), "risks": verdict.warnings, "notes": v.notes,

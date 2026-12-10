@@ -92,6 +92,47 @@ class SecClient:
         data = self._cached(path_name, f"{BASE_DATA}/submissions/CIK{cik:010d}.json", 24 * 7)
         return {k: data.get(k) for k in ("cik", "name", "sic", "sicDescription", "tickers", "exchanges", "fiscalYearEnd")}
 
+    def filings(self, cik: int, max_age_h: float = 12) -> list[dict]:
+        """Recent filings, newest first: form, filing date, accession number, main document and 8-K items."""
+        data = self._cached(f"filings_{cik:010d}", f"{BASE_DATA}/submissions/CIK{cik:010d}.json", max_age_h)
+        rec = (data.get("filings") or {}).get("recent") or {}
+        keys = ("form", "filingDate", "accessionNumber", "primaryDocument", "items")
+        n = len(rec.get("form") or [])
+        return [{k: (rec.get(k) or [None] * n)[i] for k in keys} for i in range(n)]
+
+    def text(self, url: str, name: str) -> str:
+        """A filing document as text, cached for good (filed documents don't change)."""
+        path = self.cache / "docs" / f"{name}.gz"
+        if path.exists():
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                return fh.read()
+        body = self._fetch_text(url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wt", encoding="utf-8") as fh:
+            fh.write(body)
+        return body
+
+    def _fetch_text(self, url: str) -> str:
+        if self._session is None:
+            self._session = requests.Session()
+            self._session.headers.update({"User-Agent": self.ua, "Accept-Encoding": "gzip, deflate"})
+        delay = 1.0
+        for _ in range(5):
+            wait = self._min_interval - (time.monotonic() - self._last)
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+            r = self._session.get(url, timeout=60)
+            if r.status_code == 404:
+                raise SecError(f"not found: {url}")
+            if r.status_code in (429, 500, 502, 503, 504):
+                time.sleep(delay)
+                delay *= 2
+                continue
+            r.raise_for_status()
+            return r.text
+        raise SecError(f"SEC kept refusing {url} (rate limited or down)")
+
     def frame(self, concept: str, unit: str, period: str, taxonomy: str = "us-gaap") -> list[dict]:
         """One concept for every company for one period, e.g. ("OperatingIncomeLoss", "USD", "CY2025")."""
         try:

@@ -20,6 +20,47 @@ def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fad
     return pv + terminal / (1 + r) ** (high_years + fade_years)
 
 
+MAX_REINVEST = 0.8
+
+VALUATION_KEYS = ("method", "bear", "base", "bull", "margin_of_safety", "upside", "downside", "reward_risk",
+                  "epv", "epv_low", "dcf_base", "dcf_bull", "dcf_bear", "vd_base", "vd_bull", "vd_bear",
+                  "ncav_ps", "tangible_bv_ps", "growth", "ronic", "implied_return", "implied_growth",
+                  "implied_growth_capped", "growth_investing", "expected_value", "expected_upside")
+
+
+def value_driver(nopat: float, g: float, ronic: float, r: float, tg: float,
+                 high_years: int = 5, fade_years: int = 5) -> float:
+    """Present value of after-tax operating profit growing at g for high_years, fading to tg, where every
+    year's growth costs g / ronic of that year's profit in new investment (the value-driver formula).
+    Growth earning exactly the hurdle rate adds nothing; growth earning less destroys value."""
+    ronic = max(ronic, 0.01)
+    pv, n = 0.0, nopat
+    for t in range(1, high_years + fade_years + 1):
+        rate = g if t <= high_years else g + (tg - g) * (t - high_years) / fade_years
+        rate = min(rate, MAX_REINVEST * ronic)      # growth can't outrun what reinvested profit can fund
+        n *= 1 + rate
+        pv += n * (1 - max(rate, 0.0) / ronic) / (1 + r) ** t
+    terminal = n * (1 + tg) * (1 - min(tg / ronic, 1.0)) / (r - tg)
+    return pv + terminal / (1 + r) ** (high_years + fade_years)
+
+
+def solve(fn, target: float, lo: float, hi: float, iters: int = 80) -> float | None:
+    """x in [lo, hi] with fn(x) == target, for fn monotonic on the interval; None if target is outside."""
+    flo, fhi = fn(lo) - target, fn(hi) - target
+    if flo == 0:
+        return lo
+    if flo * fhi > 0:
+        return None
+    for _ in range(iters):
+        mid = (lo + hi) / 2
+        fm = fn(mid) - target
+        if (fm > 0) == (flo > 0):
+            lo, flo = mid, fm
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
 @dataclass
 class Valuation:
     method: str                      # "earnings", "assets" or "none"
@@ -30,7 +71,17 @@ class Valuation:
     dcf_bear: float | None = None
     ncav_ps: float | None = None
     tangible_bv_ps: float | None = None
+    vd_base: float | None = None     # value-driver DCF (growth paid for at the company's return on capital)
+    vd_bull: float | None = None
+    vd_bear: float | None = None
     growth: float | None = None
+    ronic: float | None = None            # return assumed on new investment
+    implied_return: float | None = None   # yearly return from today's price if the base case plays out
+    implied_growth: float | None = None   # 5-year growth today's price needs to earn the hurdle rate
+    implied_growth_capped: bool = False
+    growth_investing: bool = False        # capex well above depreciation while growing fast   # True: price needs more growth than the company's returns can fund
+    expected_value: float | None = None   # 25% bear + 50% base + 25% bull
+    expected_upside: float | None = None
     bear: float | None = None
     base: float | None = None
     bull: float | None = None
@@ -90,14 +141,60 @@ def _owner_earnings_history(f: Fundamentals, s: Snapshot) -> list[float]:
     return hist
 
 
-def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
+def _book_value(f: Fundamentals, s: Snapshot, p: Profile, v: Valuation) -> Valuation:
+    """Banks, lenders, brokers and balance-sheet insurers: justified price-to-book,
+    value = book x (ROE - g) / (r - g), with g the growth retained profit can fund (capped)."""
+    r = p.discount_rate
+    eq, ni, sh = s.equity, s.net_income, s.shares
+    if not eq or eq <= 0 or ni is None or not sh:
+        v.notes.append("Financial company without positive equity or profit in SEC data: not valued")
+        return v
+    roe = ni / eq
+    div = f.ttm("dividends") or 0.0
+    retention = 1 - div / ni if ni > 0 else 0.0
+    g = min(max(roe * max(retention, 0.0), 0.0), 0.04)
+    bvps = eq / sh
+    tbv = None if s.tangible_equity is None else s.tangible_equity / sh
+
+    def worth(x: float) -> float:
+        return max(bvps * (x - g) / (r - g), 0.0)
+
+    v.method, v.growth = "book", g
+    v.base, v.bull, v.bear = worth(roe), worth(roe * 1.2), worth(roe * 0.7)
+    v.tangible_bv_ps = tbv
+    v.notes.append(f"Financial company: valued on book value (${bvps:,.2f} a share) and return on equity ({roe:.0%}), "
+                   "not on cash flow")
+    if v.base <= 0:
+        v.notes.append("Return on equity is too low to justify any value above zero on this method")
+        v.base = None
+        return v
+    price = s.price
+    v.implied_return = g + bvps * (roe - g) / price if price > 0 else None
+    return _finish(v, price)
+
+
+def _finish(v: Valuation, price: float) -> Valuation:
+    v.bear = min(v.bear, v.base)
+    v.bull = max(v.bull, v.base)
+    v.margin_of_safety = (v.base - price) / v.base
+    v.upside = v.base / price - 1
+    v.downside = max(0.0, 1 - v.bear / price)
+    v.reward_risk = None if v.downside == 0 else v.upside / v.downside
+    v.expected_value = 0.25 * v.bear + 0.5 * v.base + 0.25 * v.bull
+    v.expected_upside = v.expected_value / price - 1
+    return v
+
+
+def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> Valuation:
     v = Valuation(method="none")
     sh = s.shares
     if not sh:
         v.notes.append("No share count in SEC filings")
         return v
+    if kind == "book":
+        return _book_value(f, s, p, v)
     net_cash = s.cash - s.debt
-    r, tg = p.discount_rate, p.terminal_growth
+    r, tg, spread = p.discount_rate, p.terminal_growth, p.scenario_spread
     sh_all = sh
     if s.parent_share < 1.0:
         # minority holders own part of the consolidated business: count only the parent's share
@@ -107,28 +204,61 @@ def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
     if s.capex_estimated:
         v.notes.append("Capital spending isn't reported as such: estimated from total investing cash flow or depreciation")
 
-    # earnings power: normalised margin x current revenue, no growth
+    def nopat_of(m: float) -> float:
+        ebit = m * s.revenue
+        return ebit * (1 - p.tax_rate) if ebit > 0 else ebit
+
+    # 1. earnings power: normalised margin x current revenue, no growth
     margins = _margins(f)
+    epv_bad = None
     if margins and s.revenue:
         for attr, m in (("epv", mean(margins)), ("epv_low", min(margins))):
-            ebit = m * s.revenue
-            nopat = ebit * (1 - p.tax_rate) if ebit > 0 else ebit
-            setattr(v, attr, (nopat / r + net_cash) / sh)
+            setattr(v, attr, (nopat_of(m) / r + net_cash) / sh)
+        epv_bad = (nopat_of((min(margins) + mean(margins)) / 2) / r + net_cash) / sh
     elif s.ebit is not None:
         nopat = s.ebit * (1 - p.tax_rate) if s.ebit > 0 else s.ebit
         v.epv = v.epv_low = (nopat / r + net_cash) / sh
         v.notes.append("Earnings power from the latest year only (no margin history)")
 
-    # discounted owner earnings (free cash flow minus stock pay)
     g = _growth(f)
     g = 0.0 if g is None else min(max(g, p.growth_floor), p.growth_cap)
     v.growth = g
+    g_bull = min(g + spread, p.growth_cap + spread)
+    g_bear = max(g - spread, p.growth_floor - spread)
+
+    # 2. growth value: recent margin x revenue, growing, with growth paid for at the company's return on capital
+    # return on new investment: today's return on capital, blended with the return on capital added lately
+    # (a company in the middle of a build-out carries capital that isn't earning yet)
+    roic = s.roic
+    ronic = None
+    if roic is not None and roic > 0:
+        inc = s.incremental_roic
+        # a profit slump makes the incremental figure negative; count it, but no lower than half today's return
+        ronic = roic if inc is None else mean([roic, min(max(inc, roic / 2), p.ronic_cap)])
+        ronic = min(max(ronic, 0.02), p.ronic_cap)
+        v.ronic = ronic
+    nopat_base = None
+    if margins and s.revenue and ronic:
+        # base margin: the last three years averaged with the last twelve months (structural gains count half)
+        recent = s.op_margin
+        m_base = mean(margins[-3:]) if recent is None else mean([mean(margins[-3:]), recent])
+        m_bull = max(margins[-1], m_base, recent or m_base)
+        m_bear = (min(margins) + mean(margins)) / 2          # a bad year, not the worst one
+        nopat_base = nopat_of(m_base)
+        if nopat_base > 0:
+            v.vd_base = (value_driver(nopat_base, g, ronic, r, tg) + net_cash) / sh
+            v.vd_bull = (value_driver(nopat_of(m_bull), g_bull, ronic, r, tg) + net_cash) / sh
+            if m_bear > 0:
+                v.vd_bear = (value_driver(nopat_of(m_bear), g_bear, ronic, r, tg) + net_cash) / sh
+        else:
+            nopat_base = None
+
+    # 3. discounted owner earnings (free cash flow minus stock pay): the cash check
     oe = owner_earnings(f, s, p)
     if oe is not None and oe > 0:
-        spread = p.scenario_spread
         v.dcf_base = (dcf_value(oe, g, r, tg) + net_cash) / sh
-        v.dcf_bull = (dcf_value(oe, min(g + spread, p.growth_cap + spread), r, tg) + net_cash) / sh
-        v.dcf_bear = (dcf_value(oe, max(g - spread, p.growth_floor - spread), r, tg) + net_cash) / sh
+        v.dcf_bull = (dcf_value(oe, g_bull, r, tg) + net_cash) / sh
+        v.dcf_bear = (dcf_value(oe, g_bear, r, tg) + net_cash) / sh
     elif oe is not None:
         v.notes.append("Owner earnings are negative: no cash-flow valuation")
 
@@ -136,20 +266,44 @@ def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
     v.tangible_bv_ps = None if s.tangible_equity is None else s.tangible_equity / sh_all
     floor = max(v.ncav_ps or 0.0, 0.0)
 
-    earning = [x for x in (v.epv, v.dcf_base) if x is not None and x > 0]
+    growth_val = v.vd_base if v.vd_base is not None else v.dcf_base
+    growth_bull = v.vd_bull if v.vd_bull is not None else v.dcf_bull
+    growth_bear = v.vd_bear if v.vd_base is not None else v.dcf_bear
+    earning = [x for x in (v.epv, growth_val) if x is not None and x > 0]
     if earning:
         v.method = "earnings"
-        roic = s.roic
-        if roic is not None and roic >= 1.5 * r and v.dcf_base and v.dcf_base > 0:
-            v.base = v.dcf_base
-            v.notes.append(f"High return on capital ({roic:.0%}): growth adds value, so the estimate leans on cash-flow growth")
-        elif roic is not None and roic < r and len(earning) == 2:
+        ret = ronic if ronic is not None else roic
+        if ret is not None and ret >= 1.5 * r and growth_val and growth_val > 0:
+            v.base = growth_val
+            v.notes.append(f"High return on capital ({ret:.0%} on new investment): growth adds value, so the "
+                           "estimate leans on growth")
+        elif ret is not None and ret < r and len(earning) == 2:
             v.base = min(earning)
-            v.notes.append(f"Return on capital ({roic:.0%}) is below the {r:.0%} hurdle: growth is given no credit")
+            v.notes.append(f"Return on new investment ({ret:.0%}) is below the {r:.0%} hurdle: growth is given no credit")
         else:
             v.base = mean(earning)
-        v.bull = max([x for x in (v.epv, v.dcf_bull, v.base) if x is not None])
-        lows = [x for x in (v.epv_low, v.dcf_bear) if x is not None]
+        # bear: a bad year's margin; growth only counts against the company when it pays its way
+        # (a strong compounder's bad case is slower growth, not no growth at all)
+        bad = epv_bad if epv_bad is not None else v.epv_low
+        if ret is not None and ret >= 1.5 * r and growth_bear is not None:
+            lows = [growth_bear]
+        else:
+            lows = [x for x in (bad, growth_bear if (ret is None or ret >= r) else None) if x is not None]
+        # cash check: profit that doesn't turn into cash is worth less, unless the cash is going into growth
+        capex, da = s.capex or 0.0, s.d_and_a or 0.0
+        investing_for_growth = da > 0 and capex > 1.5 * da and g >= 0.05
+        v.growth_investing = investing_for_growth
+        weak_cash = oe is not None and (oe <= 0 or (v.dcf_base is not None and v.dcf_base < 0.6 * v.base))
+        if weak_cash and investing_for_growth:
+            v.notes.append(f"Spending heavily to grow (capital spending {capex / da:.1f}x depreciation): today's free "
+                           "cash flow understates earning power, so the estimate assumes that spending earns the "
+                           "company's usual return")
+        elif weak_cash and v.vd_base is not None:
+            anchor = v.dcf_base if v.dcf_base and v.dcf_base > 0 else floor
+            v.base = mean([v.base, anchor])
+            lows.append(anchor)
+            v.notes.append("Cash generation lags reported profit: the estimate is pulled halfway toward the cash-flow value")
+        v.bull = max([x for x in (v.epv, growth_bull, v.base) if x is not None])
         v.bear = max(min(lows), floor) if lows else floor
     elif (v.tangible_bv_ps or 0) > 0:
         v.method = "assets"
@@ -168,11 +322,20 @@ def value(f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
         v.bull = v.tangible_bv_ps
         v.notes.append(f"Earnings are far below what the assets should earn: the bull case is a turnaround "
                        f"to tangible book value (${v.tangible_bv_ps:,.2f} a share)")
-    v.bear = min(v.bear, v.base)
-    v.bull = max(v.bull, v.base)
+
+    # what today's price implies, on the growth model
     price = s.price
-    v.margin_of_safety = (v.base - price) / v.base
-    v.upside = v.base / price - 1
-    v.downside = max(0.0, 1 - v.bear / price)
-    v.reward_risk = None if v.downside == 0 else v.upside / v.downside
-    return v
+    if nopat_base and price > 0:
+        def at_rate(x: float) -> float:
+            return (value_driver(nopat_base, g, ronic, x, tg) + net_cash) / sh
+        v.implied_return = solve(at_rate, price, tg + 0.005, 0.60)
+        if v.implied_return is None and at_rate(0.60) > price:
+            v.implied_return = 0.60
+        if ronic > r + 0.005:
+            def at_growth(x: float) -> float:
+                return (value_driver(nopat_base, x, ronic, r, tg) + net_cash) / sh
+            top = MAX_REINVEST * ronic
+            v.implied_growth = solve(at_growth, price, -0.30, top)
+            if v.implied_growth is None and at_growth(top) < price:
+                v.implied_growth, v.implied_growth_capped = top, True
+    return _finish(v, price)

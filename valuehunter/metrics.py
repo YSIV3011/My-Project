@@ -72,6 +72,7 @@ class Snapshot:
     pb: float | None = None
     ptb: float | None = None
     roic: float | None = None
+    incremental_roic: float | None = None
     op_margin: float | None = None
     interest_coverage: float | None = None
     net_debt_ebitda: float | None = None
@@ -134,9 +135,35 @@ def snapshot(f: Fundamentals, price: float) -> Snapshot:
     ni, pl = s.net_income, f.ttm("profit_loss")
     if ni and pl and ni > 0 and pl > 0 and ni < 0.95 * pl:
         s.parent_share = ni / pl
+    s.incremental_roic = incremental_roic(f)
     s.fscore, s.fscore_detail = piotroski(f)
     s.altman_z = altman_z(s)
     return s
+
+
+def incremental_roic(f, years: int = 3) -> float | None:
+    """Return on the capital added over the last few years: change in after-tax operating profit divided by
+    the change in invested capital (equity + debt - cash). Capital-light growth reads as 1.0 (100%)."""
+    ebit = f.annual("operating_income")
+    years = min(years, len(ebit) - 1)
+    if years < 2:
+        return None
+    (e0, x0), (e1, x1) = ebit[-years - 1], ebit[-1]
+
+    def invested(when: str) -> float | None:
+        eq = f.instant_at("equity", when, tol=40)
+        if eq is None:
+            return None
+        cash = (f.instant_at("cash", when, tol=40) or 0.0) + (f.instant_at("short_investments", when, tol=40) or 0.0)
+        return eq + f.debt_at(when) - cash
+
+    ic0, ic1 = invested(e0), invested(e1)
+    if ic0 is None or ic1 is None:
+        return None
+    d_nopat, d_ic = (x1 - x0) * (1 - TAX), ic1 - ic0
+    if d_ic <= 0:
+        return 1.0 if d_nopat > 0 else None
+    return d_nopat / d_ic
 
 
 def altman_z(s: Snapshot) -> float | None:

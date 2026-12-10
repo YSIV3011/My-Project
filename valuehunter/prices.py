@@ -102,6 +102,26 @@ class TiingoPrices:
                     out[t] = Quote(float(px), str(row.get("date", ""))[:10], self.name)
         return out
 
+    def history(self, ticker: str, days: int = 400, cache_dir: str | Path = ".cache/tiingo") -> list[tuple[str, float]]:
+        """Daily adjusted closes, oldest first, cached for the day (the free plan allows ~50 requests an hour)."""
+        import gzip
+        import json
+        today = date.today().isoformat()
+        path = Path(cache_dir) / f"{tiingo_symbol(ticker)}_{today}.json.gz"
+        if path.exists():
+            with gzip.open(path, "rt") as fh:
+                return [tuple(x) for x in json.load(fh)]
+        start = (date.today() - timedelta(days=days)).isoformat()
+        r = self.get(f"{self.base}/tiingo/daily/{tiingo_symbol(ticker)}/prices?startDate={start}", self._headers())
+        if r.status_code != 200:
+            return []
+        rows = [(str(x["date"])[:10], float(x.get("adjClose") or x.get("close")))
+                for x in r.json() if (x.get("adjClose") or x.get("close"))]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(path, "wt") as fh:
+            json.dump(rows, fh)
+        return rows
+
 
 class FmpPrices:
     name = "fmp"

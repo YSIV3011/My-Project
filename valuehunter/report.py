@@ -23,13 +23,15 @@ from .facts import extract
 from .metrics import snapshot
 from .portfolio import Holding
 from .sec import SecClient, SecError
-from .valuation import value
+from .sectors import kind as sector_kind
+from .valuation import VALUATION_KEYS, value
 from .verdict import judge
 
 ORDER = {"SELL": 0, "TRIM": 1, "REVIEW": 2, "ADD": 3, "HOLD": 4}
 METRIC_KEYS = ("ev_ebit", "fcf_yield", "earnings_yield", "pe", "pb", "ptb", "roic", "op_margin",
                "interest_coverage", "net_debt_ebitda", "current_ratio", "debt_to_equity", "fscore",
-               "fscore_detail", "altman_z", "market_cap", "revenue", "ebit", "owner_earnings", "cash", "debt")
+               "fscore_detail", "altman_z", "market_cap", "revenue", "ebit", "owner_earnings", "cash", "debt",
+               "incremental_roic")
 
 
 def bear_case_loss(positions: list[dict]) -> float:
@@ -78,16 +80,14 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
                 positions.append(pos)
                 continue
             sic = int(sub["sic"]) if sub.get("sic") else None
+            k = sector_kind(sic, f.investment_company)
             s = snapshot(f, price)
-            v = value(f, s, p)
-            verdict = judge(s, v, pos["weight"] or 0.0, p, sic=6799 if f.investment_company else sic)
+            v = value(f, s, p, kind=k)
+            verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic, kind=k)
             pos.update(action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
                        notes=v.notes, industry=sub.get("sicDescription") or "", period_end=s.period_end,
                        balance_date=s.balance_date,
-                       valuation={k: getattr(v, k) for k in ("method", "bear", "base", "bull", "margin_of_safety",
-                                                               "upside", "downside", "reward_risk", "epv", "epv_low",
-                                                               "dcf_base", "dcf_bull", "dcf_bear", "ncav_ps",
-                                                               "tangible_bv_ps", "growth")},
+                       valuation={k: getattr(v, k) for k in VALUATION_KEYS},
                        metrics={k: getattr(s, k) for k in METRIC_KEYS})
         positions.append(pos)
     positions.sort(key=lambda x: (ORDER.get(x["action"], 9), -(x["weight"] or 0)))
@@ -127,5 +127,20 @@ def text_summary(review: dict) -> str:
     for i, o in enumerate(review.get("opportunities") or [], 1):
         if i == 1:
             lines.append("Opportunities")
-        lines.append(f"  {i:>2}. {o['ticker']:<7} score {o['score']:>5}  mos {o['mos']:.0%}  {o['name'][:40]}")
+        conv = f"  conviction {o['conviction']:.2f}" if o.get("conviction") is not None else ""
+        lines.append(f"  {i:>2}. {o['ticker']:<7} score {o.get('rank_score', o['score']):>5}  mos {o['mos']:.0%}"
+                     f"{conv}  {o['name'][:40]}")
+    plan = review.get("plan")
+    if plan:
+        b, a = plan["before"], plan["after"]
+        lines.append(f"Plan: expected return {b['expected_return']:.1%} -> {a['expected_return']:.1%} a year, "
+                     f"bear-case loss {b['bear_case_loss']:.0%} -> {a['bear_case_loss']:.0%}, "
+                     f"largest position {b['largest_position']:.0%} -> {a['largest_position']:.0%}")
+        for m in plan["moves"]:
+            lines.append(f"  {m['move']:<5} {m['ticker']:<6} {m['from']:.0%} -> {m['to']:.0%}  (${m['amount']:,.0f})")
+    for c in review.get("changes") or []:
+        lines.append(f"  change: {c['text']}")
+    q = review.get("research_queue")
+    if q:
+        lines.append("Needs a news check: " + ", ".join(q))
     return "\n".join(lines)

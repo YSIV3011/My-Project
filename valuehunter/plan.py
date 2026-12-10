@@ -1,0 +1,159 @@
+"""From verdicts to a plan: how big each position should be, and which sales fund which buys.
+Analysis only: the plan is a suggestion for the owner, never an order."""
+from __future__ import annotations
+
+from .config import Profile
+from .verdict import DISTRESS_Z, SAFE_Z
+
+
+def _g(item: dict, key: str):
+    """A field from the item, its valuation or its metrics."""
+    for src in (item, item.get("valuation") or {}, item.get("metrics") or {}):
+        if src.get(key) is not None:
+            return src[key]
+    return None
+
+
+def conviction(item: dict) -> tuple[float, list[str]]:
+    """How much of the full size the evidence supports, from 0.3 to 1.1, with the reasons."""
+    c, why = 1.0, []
+    fs, z = _g(item, "fscore"), _g(item, "altman_z")
+    if fs is not None and fs >= 7:
+        c += 0.1
+        why.append(f"strong F-score ({fs}/9)")
+    elif fs is not None and fs <= 3:
+        c -= 0.25
+        why.append(f"weak F-score ({fs}/9)")
+    if z is not None and z < DISTRESS_Z:
+        c -= 0.2
+        why.append(f"distress-zone Altman Z ({z:.1f})")
+    elif z is not None and z < SAFE_Z:
+        c -= 0.05
+    mos = _g(item, "margin_of_safety") if _g(item, "margin_of_safety") is not None else item.get("mos")
+    if mos is not None and mos > 0.6:
+        c -= 0.15
+        why.append(f"a discount this deep ({mos:.0%}) often means the market knows something the filings don't show yet")
+    if item.get("research_verdict") == "caution":
+        c -= 0.25
+        why.append("caution from the news check")
+    sig = item.get("signals") or {}
+    flags = len(sig.get("red_flags") or [])
+    if flags:
+        c -= min(0.15 * flags, 0.3)
+        why.append(f"{flags} red flag{'s' if flags > 1 else ''} in filings or accounts")
+    if sig.get("insider_cluster_buy"):
+        c += 0.1
+        why.append("several insiders buying")
+    if sig.get("falling_knife"):
+        c -= 0.1
+        why.append("price still falling hard")
+    return max(0.3, min(1.1, round(c, 3))), why
+
+
+def suggested_weight(item: dict, p: Profile) -> float:
+    """Full size is the largest weight whose bear case costs at most position_risk of the portfolio,
+    capped at max_position, then scaled by conviction. Rounded to half a percent."""
+    v = item.get("valuation") or {}
+    eu, down = v.get("expected_upside"), v.get("downside")
+    if v.get("base") is None or eu is None or eu <= 0 or item.get("research_verdict") == "set_aside":
+        return 0.0
+    full = p.max_position if not down or down <= 0.02 else min(p.max_position, p.position_risk / down)
+    if down is not None and down > p.max_loss:
+        full = min(full, p.small_position)
+    return round(full * conviction(item)[0] * 200) / 200
+
+
+def target_weight(pos: dict, p: Profile) -> float:
+    w = pos.get("weight") or 0.0
+    act, v = pos.get("action"), pos.get("valuation") or {}
+    price, base, down = pos.get("price"), v.get("base"), v.get("downside")
+    if act == "SELL":
+        return 0.0
+    if act == "TRIM":
+        if price and base and price > base:
+            return round(min(w / 2, p.max_position) * 200) / 200
+        if down is not None and down > p.max_loss:
+            return min(w, p.small_position)
+        return min(w, p.max_position)
+    if act == "ADD":
+        return max(w, min(suggested_weight(pos, p), p.max_position))
+    if act == "HOLD":
+        return min(w, p.max_position)
+    return w
+
+
+def _summary(rows: list[tuple[float, dict]], cash_w: float, p: Profile) -> dict:
+    """Weighted base-case yearly return (no re-rating), upside to estimated value and bear-case loss."""
+    ret = up = loss = 0.0
+    covered = 0.0
+    for w, it in rows:
+        v = it.get("valuation") or {}
+        if w <= 0 or v.get("base") is None:
+            continue
+        covered += w
+        ret += w * (v.get("implied_return") if v.get("implied_return") is not None else p.discount_rate)
+        up += w * (v.get("upside") or 0.0)
+        loss += w * (v.get("downside") or 0.0)
+    ret += cash_w * p.cash_yield
+    biggest = max([w for w, _ in rows] or [0.0])
+    return {"expected_return": round(ret, 4), "upside": round(up, 4), "bear_case_loss": round(loss, 4),
+            "largest_position": round(biggest, 4), "cash": round(cash_w, 4), "valued_share": round(covered, 4)}
+
+
+def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile) -> dict | None:
+    if not portfolio or not portfolio.get("total_value"):
+        return None
+    total = portfolio["total_value"]
+    positions = portfolio.get("positions") or []
+    cash_w = portfolio.get("cash_weight") or 0.0
+    moves, before, after = [], [], []
+    free = cash_w - p.cash_reserve
+    for pos in positions:
+        w = pos.get("weight") or 0.0
+        t = target_weight(pos, p)
+        pos["target_weight"] = t
+        before.append((w, pos))
+        if t < w - 0.0049:
+            moves.append({"ticker": pos["ticker"], "move": "sell" if t == 0 else "trim", "from": w, "to": t,
+                          "why": (pos.get("reasons") or [""])[0]})
+            free += w - t
+        after.append((t, pos))
+    for pos in positions:                                  # top up holdings marked ADD first
+        need = pos["target_weight"] - (pos.get("weight") or 0.0)
+        if need > 0.0049 and free > 0:
+            take = min(need, free)
+            moves.append({"ticker": pos["ticker"], "move": "add", "from": pos["weight"], "to": pos["weight"] + take,
+                          "why": (pos.get("reasons") or [""])[0]})
+            free -= take
+            after = [(w + take if it is pos else w, it) for w, it in after]
+    ideas = []
+    for o in opportunities or []:
+        sw = suggested_weight(o, p)
+        o["suggested_weight"] = sw
+        o["conviction"], o["conviction_why"] = conviction(o)
+        # only ideas that have passed a news check get money
+        if sw >= p.min_position and o.get("research_verdict") in ("ok", "caution"):
+            ideas.append(o)
+    ideas.sort(key=lambda o: o.get("rank_score", o.get("score", 0)), reverse=True)
+    new = 0
+    for o in ideas:
+        if free < p.min_position or new >= p.max_new_positions:
+            break
+        take = min(o["suggested_weight"], free)
+        if take < p.min_position:
+            continue
+        moves.append({"ticker": o["ticker"], "move": "buy", "from": 0.0, "to": take,
+                      "why": (o.get("why") or [""])[0]})
+        after.append((take, o))
+        free -= take
+        new += 1
+    for m in moves:
+        it = next((x for _, x in before + after if x["ticker"] == m["ticker"]), {})
+        m["amount"] = round((m["to"] - m["from"]) * total, 2)
+        price = it.get("price")
+        m["shares"] = round(m["amount"] / price, 2) if price else None
+        m["price"] = price
+    cash_after = max(free, 0.0) + p.cash_reserve
+    return {"moves": moves, "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
+            "note": "Suggestions sized to your limits, not orders. Check each one, mind taxes on sales, and "
+                    "consider making big changes in stages over a few weeks rather than all at once."}

@@ -2,7 +2,7 @@ import pytest
 
 from valuehunter.config import PROFILES
 from valuehunter.metrics import snapshot
-from valuehunter.valuation import dcf_value, value
+from valuehunter.valuation import dcf_value, solve, value, value_driver
 
 P = PROFILES["aggressive"]
 
@@ -59,14 +59,14 @@ def test_high_return_business_is_valued_on_cash_flow_growth(company):
     # ROIC far above the 10% hurdle: growth adds value, so base = discounted cash flow
     f = company(equity=200, debt_total=0, goodwill=0, intangibles=0)
     v = value(f, snapshot(f, price=10.0), P)
-    assert v.base == pytest.approx(v.dcf_base)
+    assert v.base == pytest.approx(v.vd_base)
 
 
 def test_low_return_business_gets_no_credit_for_growth(company):
     # ROIC below the hurdle: base = the lower of the two methods
     f = company(equity=3000, operating_income=150)
     v = value(f, snapshot(f, price=10.0), P)
-    assert v.base == pytest.approx(min(v.epv, v.dcf_base))
+    assert v.base == pytest.approx(min(v.epv, v.vd_base))
 
 
 def test_impairments_are_added_back_when_normalising_margins(company):
@@ -110,3 +110,57 @@ def test_values_scaled_to_parent_share_of_profit(company):
     v2 = value(part, snapshot(part, price=10.0), P)
     assert v2.epv == pytest.approx(v1.epv / 2)
     assert any("minority" in n for n in v2.notes)
+
+
+def test_value_driver_flat_profit_is_a_perpetuity():
+    assert value_driver(100, g=0.0, ronic=0.10, r=0.10, tg=0.0) == pytest.approx(1000)
+
+
+def test_growth_only_adds_value_when_new_investment_beats_the_hurdle():
+    flat = value_driver(100, 0.0, 0.10, 0.10, 0.025)
+    assert value_driver(100, 0.08, 0.30, 0.10, 0.025) > flat * 1.2      # high return: growth is worth a lot
+    assert value_driver(100, 0.08, 0.10, 0.10, 0.025) == pytest.approx(flat, rel=0.06)   # at the hurdle: ~nothing
+    assert value_driver(100, 0.08, 0.05, 0.10, 0.025) < flat           # below the hurdle: growth destroys value
+
+
+def test_solve_finds_root_and_reports_out_of_range():
+    assert solve(lambda x: x * x, 4.0, 0.0, 10.0) == pytest.approx(2.0)
+    assert solve(lambda x: x, 20.0, 0.0, 10.0) is None
+
+
+def test_implied_return_equals_hurdle_when_price_equals_growth_value(company):
+    f = company(equity=200, debt_total=0, goodwill=0, intangibles=0)
+    v0 = value(f, snapshot(f, price=10.0), P)
+    v = value(f, snapshot(f, price=v0.vd_base), P)
+    assert v.implied_return == pytest.approx(P.discount_rate, abs=1e-4)
+    assert v.implied_growth == pytest.approx(v.growth, abs=1e-4)
+    cheap = value(f, snapshot(f, price=v0.vd_base / 2), P)
+    assert cheap.implied_return > P.discount_rate and cheap.implied_growth < v.growth
+
+
+def test_heavy_growth_spending_is_not_treated_as_upkeep(company):
+    # revenue +25% a year, capex 6x depreciation: free cash flow near zero, profit healthy
+    years = {2023: {"revenue": 640, "operating_income": 96}, 2024: {"revenue": 800, "operating_income": 120},
+             2025: {"revenue": 1000, "operating_income": 150}}
+    f = company(years=years, capex=150, d_and_a=25, ocf=160, equity=300, debt_total=0, goodwill=0, intangibles=0)
+    v = value(f, snapshot(f, price=10.0), P)
+    assert v.base == pytest.approx(v.vd_base)
+    assert any("Spending heavily to grow" in n for n in v.notes)
+
+
+def test_weak_cash_conversion_pulls_estimate_toward_cash_value(company):
+    # flat business whose profit never turns into cash
+    f = company(ocf=40, capex=30, equity=300, debt_total=0, goodwill=0, intangibles=0)
+    v = value(f, snapshot(f, price=10.0), P)
+    assert v.base < v.vd_base
+    assert any("Cash generation lags" in n for n in v.notes)
+
+
+def test_financials_are_valued_on_book_and_return_on_equity(company):
+    f = company(net_income=140, equity=1000)          # ROE 14%
+    v = value(f, snapshot(f, price=10.0), P, kind="book")
+    assert v.method == "book"
+    g = v.growth
+    assert v.base == pytest.approx(10.0 * (0.14 - g) / (P.discount_rate - g))
+    assert v.bear < v.base < v.bull
+    assert v.implied_return == pytest.approx(g + 10.0 * (0.14 - g) / 10.0)

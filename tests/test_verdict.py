@@ -74,9 +74,17 @@ def test_review_when_no_valuation():
     assert v.action == "REVIEW"
 
 
-def test_review_for_banks_and_insurers():
-    v = judge(snap(price=9), val(price=9), weight=0.05, p=P, sic=6022)
-    assert v.action == "REVIEW"
+def test_review_for_funds_and_reits_but_banks_get_a_verdict():
+    assert judge(snap(price=9), val(price=9), weight=0.05, p=P, sic=6798).action == "REVIEW"
+    assert judge(snap(price=9), val(price=9), weight=0.05, p=P, sic=6022).action != "REVIEW"
+
+
+def test_sector_kinds():
+    from valuehunter.sectors import kind
+    assert kind(6022) == "book" and kind(6331) == "book" and kind(6211) == "book"
+    assert kind(6324) == "operating" and kind(6411) == "operating"     # health plans, insurance brokers
+    assert kind(6798) == "skip" and kind(3571, investment_company=True) == "skip"
+    assert kind(7372) == "operating" and kind(None) == "operating"
 
 
 def test_moderate_profile_is_stricter_on_size():
@@ -113,3 +121,13 @@ def test_loss_limit_is_configurable():
 def test_warns_when_almost_too_cheap():
     v = judge(snap(price=2), val(base=14, bear=1.9, bull=18, price=2), weight=0.05, p=P)
     assert any("too cheap" in w for w in v.warnings)
+
+
+def test_expensive_compounder_is_trimmed_not_sold():
+    v = val(base=10, bear=7, bull=11, price=12)
+    v.implied_return, v.ronic = 0.085, 0.25
+    assert judge(snap(price=12), v, weight=0.05, p=P).action == "TRIM"
+    v.implied_return = 0.06                      # too little return left: sell
+    assert judge(snap(price=12), v, weight=0.05, p=P).action == "SELL"
+    v.implied_return, v.ronic = 0.085, 0.12      # ordinary business at the same price: sell
+    assert judge(snap(price=12), v, weight=0.05, p=P).action == "SELL"

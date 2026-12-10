@@ -1,0 +1,52 @@
+import pytest
+
+from valuehunter.config import PROFILES
+from valuehunter.plan import conviction, make_plan, suggested_weight, target_weight
+
+P = PROFILES["aggressive"]
+
+
+def item(base=20.0, bear=14.0, bull=26.0, price=10.0, **kw):
+    v = {"base": base, "bear": bear, "bull": bull, "downside": max(0, 1 - bear / price), "upside": base / price - 1,
+         "expected_upside": (0.25 * bear + 0.5 * base + 0.25 * bull) / price - 1, "implied_return": 0.18}
+    return {"ticker": kw.pop("ticker", "X"), "price": price, "valuation": v, "metrics": {"fscore": 6, "altman_z": 3.5},
+            **kw}
+
+
+def test_size_comes_from_the_bear_case_and_conviction():
+    assert suggested_weight(item(bear=14), P) == pytest.approx(P.max_position)        # no downside: full cap
+    w = suggested_weight(item(bear=7), P)                                               # 30% downside
+    assert w == pytest.approx(round(P.position_risk / 0.30 * 200) / 200)
+    assert suggested_weight(item(bear=7, research_verdict="caution"), P) < w
+    assert suggested_weight(item(research_verdict="set_aside"), P) == 0
+    assert suggested_weight(item(base=8, bear=6, bull=9), P) == 0                       # expensive: no buy
+
+
+def test_conviction_rewards_insider_buying_and_punishes_red_flags():
+    hi, _ = conviction(item(signals={"insider_cluster_buy": True}, metrics={"fscore": 8}))
+    lo, why = conviction(item(signals={"red_flags": ["restatement"]}, metrics={"fscore": 2, "altman_z": 1.2}))
+    assert hi > 1.0 > lo and any("red flag" in w for w in why)
+
+
+def test_targets_for_each_verdict():
+    assert target_weight({"action": "SELL", "weight": 0.2}, P) == 0
+    assert target_weight({"action": "TRIM", "weight": 0.5, "price": 12, "valuation": {"base": 10}}, P) == 0.2
+    assert target_weight({"action": "TRIM", "weight": 0.3, "price": 8, "valuation": {"base": 10}}, P) == 0.2
+    assert target_weight({"action": "HOLD", "weight": 0.1}, P) == 0.1
+
+
+def test_plan_funds_buys_from_sales_and_reports_before_after():
+    pf = {"total_value": 10000, "cash_weight": 0.02, "positions": [
+        {**item(base=8, bear=5, bull=9, price=10, ticker="OLD"), "action": "SELL", "weight": 0.5, "reasons": ["peaked"]},
+        {**item(ticker="KEEP"), "action": "HOLD", "weight": 0.18, "reasons": ["fine"]}]}
+    pf["positions"][0]["valuation"]["implied_return"] = 0.05
+    opps = [item(ticker=f"N{i}", why=["cheap"], research_verdict="ok") for i in range(3)]
+    opps.append(item(ticker="UNCHECKED", why=["cheap"]))
+    plan = make_plan(pf, opps, P)
+    sells = [m for m in plan["moves"] if m["move"] == "sell"]
+    buys = [m for m in plan["moves"] if m["move"] == "buy"]
+    assert sells[0]["ticker"] == "OLD" and sells[0]["amount"] == pytest.approx(-5000)
+    assert len(buys) == 3 and sum(b["to"] for b in buys) <= 0.5 + 1e-9
+    assert "UNCHECKED" not in {b["ticker"] for b in buys}
+    assert plan["after"]["expected_return"] > plan["before"]["expected_return"]
+    assert plan["after"]["largest_position"] <= P.max_position

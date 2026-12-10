@@ -1,0 +1,210 @@
+"""Day-to-day continuity. The cloud machine is wiped between runs, so two small files carry the memory,
+kept next to the app's data (published with it, read back at the start of the next run):
+
+  history.json   every review's prices, verdicts and estimates; every idea ever flagged, when and at what
+                 price, and when it was dropped and why (a model portfolio: buy when flagged, sell when dropped)
+  research.json  the news-check ledger: per stock, the verdict and dated notes, and when it was last checked
+
+finalize() applies the ledger, builds the plan, works out what changed since the last review and scores
+every past idea against the S&P 500 over the same days."""
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+from .config import Profile
+from .plan import conviction, make_plan
+
+RECHECK_DAYS = 7          # re-check news on a stock at least this often
+BIG_MOVE = 0.07           # a price move worth mentioning between reviews
+
+
+def load_json(path: str | Path, default):
+    p = Path(path)
+    return json.loads(p.read_text()) if p.exists() and p.stat().st_size else default
+
+
+def update_ledger(ledger: dict, notes: dict, today: str) -> dict:
+    """Merge today's research (ticker -> list of notes, or {"verdict", "notes"}) into the ledger."""
+    for t, entry in notes.items():
+        t = t.upper()
+        if isinstance(entry, dict):
+            texts, verdict = entry.get("notes", []), entry.get("verdict")
+        else:
+            texts, verdict = entry, None
+        rec = ledger.setdefault(t, {"verdict": None, "notes": [], "checked": None, "verdict_history": []})
+        if verdict and verdict != rec.get("verdict"):
+            rec["verdict_history"].append({"date": today, "verdict": verdict})
+            rec["verdict"] = verdict
+        known = {n["text"] for n in rec["notes"]}
+        rec["notes"] = [{"date": today, "text": x} for x in texts if x not in known] + rec["notes"]
+        rec["notes"] = rec["notes"][:12]
+        rec["checked"] = today
+    return ledger
+
+
+def apply_ledger(review: dict, ledger: dict, today: str) -> None:
+    """Carry each stock's latest research into today's review; ideas set aside move to their own list."""
+    def apply(item):
+        rec = ledger.get(item["ticker"])
+        if not rec:
+            item["research_due"] = True
+            return None
+        item["research"] = [f"{n['date']}: {n['text']}" for n in rec["notes"][:4]]
+        item["research_verdict"] = rec.get("verdict")
+        item["research_checked"] = rec.get("checked")
+        age = (date.fromisoformat(today) - date.fromisoformat(rec["checked"])).days if rec.get("checked") else 999
+        item["research_due"] = age >= RECHECK_DAYS
+        return rec.get("verdict")
+
+    for pos in (review.get("portfolio") or {}).get("positions") or []:
+        apply(pos)
+    opps = review.get("opportunities")
+    if opps is not None:
+        keep, aside = [], [x for x in review.get("set_aside") or [] if x["ticker"] not in {o["ticker"] for o in opps}]
+        for o in opps:
+            (aside if apply(o) == "set_aside" else keep).append(o)
+        review["opportunities"], review["set_aside"] = keep, aside
+
+
+def rerank(review: dict) -> None:
+    """Conviction depends on the news check, so rank again once the ledger is applied."""
+    for item in ((review.get("portfolio") or {}).get("positions") or []) + (review.get("opportunities") or []):
+        if item.get("valuation") is not None:
+            item["conviction"], item["conviction_why"] = conviction(item)
+    opps = review.get("opportunities") or []
+    for o in opps:
+        o["rank_score"] = round(o.get("score", 0) * o.get("conviction", 1.0), 1)
+    opps.sort(key=lambda o: o["rank_score"], reverse=True)
+
+
+def research_queue(review: dict) -> list[str]:
+    """Stocks whose news check is missing or stale, or that moved or filed something since the last review."""
+    out = []
+    for item in ((review.get("portfolio") or {}).get("positions") or []) + (review.get("opportunities") or []):
+        if item.get("valuation") is None:
+            continue
+        if item.get("research_due") or item.get("changed"):
+            out.append(item["ticker"])
+    return out
+
+
+def changes(review: dict, history: dict, today: str) -> list[dict]:
+    days = sorted(d for d in history.get("days", {}) if d < today)
+    if not days:
+        return [{"kind": "first", "text": "First review: from tomorrow this panel shows what changed."}]
+    prev = history["days"][days[-1]]
+    out = []
+    ideas_now = {o["ticker"]: o for o in review.get("opportunities") or []}
+    ideas_prev = prev.get("ideas", {})
+    for t, o in ideas_now.items():
+        if t not in ideas_prev:
+            o["changed"] = True
+            out.append({"kind": "new_idea", "ticker": t,
+                        "text": f"New idea: {t} ({o.get('name', '')}) trades {o['mos']:.0%} below its estimated value"})
+    aside = {x["ticker"] for x in review.get("set_aside") or []}
+    for t, rec in ideas_prev.items():
+        if t in ideas_now:
+            continue
+        why = "set aside after the news check" if t in aside else "no longer passes the checks (price, value or risk moved)"
+        out.append({"kind": "dropped_idea", "ticker": t, "text": f"Dropped idea: {t}, {why}"})
+    pos_prev = prev.get("positions", {})
+    for p in (review.get("portfolio") or {}).get("positions") or []:
+        t, was = p["ticker"], pos_prev.get(p["ticker"])
+        if was is None:
+            out.append({"kind": "new_holding", "ticker": t, "text": f"New holding: {t}"})
+            continue
+        if was.get("action") != p.get("action"):
+            p["changed"] = True
+            out.append({"kind": "verdict", "ticker": t,
+                        "text": f"{t}: verdict changed from {was.get('action')} to {p.get('action')}"})
+    for item in list((review.get("portfolio") or {}).get("positions") or []) + list(ideas_now.values()):
+        t = item["ticker"]
+        was = pos_prev.get(t) or ideas_prev.get(t)
+        if was and was.get("price") and item.get("price"):
+            move = item["price"] / was["price"] - 1
+            if abs(move) >= BIG_MOVE:
+                item["changed"] = True
+                out.append({"kind": "move", "ticker": t,
+                            "text": f"{t} {'rose' if move > 0 else 'fell'} {abs(move):.0%} since {days[-1]}"})
+        for e in (item.get("signals") or {}).get("events") or []:
+            if e["date"] > days[-1] and e["severity"] in ("red", "notable"):
+                item["changed"] = True
+                out.append({"kind": "filing", "ticker": t, "url": e["url"],
+                            "text": f"{t} filed: {e['text']} ({e['form']}, {e['date']})"})
+    gone = set(pos_prev) - {p["ticker"] for p in (review.get("portfolio") or {}).get("positions") or []}
+    for t in sorted(gone):
+        out.append({"kind": "sold", "ticker": t, "text": f"No longer held: {t}"})
+    return out
+
+
+def record(history: dict, review: dict, today: str) -> dict:
+    """Add today's snapshot and update the idea log."""
+    bench = (review.get("benchmark") or {}).get("price")
+    day = {"spy": bench, "positions": {}, "ideas": {}}
+    for p in (review.get("portfolio") or {}).get("positions") or []:
+        v = p.get("valuation") or {}
+        day["positions"][p["ticker"]] = {"price": p.get("price"), "action": p.get("action"), "base": v.get("base"),
+                                         "weight": p.get("weight")}
+    for o in review.get("opportunities") or []:
+        day["ideas"][o["ticker"]] = {"price": o.get("price"), "base": o["valuation"].get("base"),
+                                     "score": o.get("rank_score", o.get("score")), "verdict": o.get("research_verdict")}
+    history.setdefault("days", {})[today] = day
+    log = history.setdefault("ideas", {})
+    for t, d in day["ideas"].items():
+        rec = log.get(t)
+        if rec is None or rec.get("status") == "dropped":
+            log[t] = {"name": next((o.get("name") for o in review["opportunities"] if o["ticker"] == t), ""),
+                      "first_date": today, "first_price": d["price"], "first_spy": bench, "status": "active"}
+            rec = log[t]
+        rec.update(last_date=today, last_price=d["price"], last_spy=bench)
+    for t in [t for t, rec in log.items() if rec.get("first_date") == today and t not in day["ideas"]]:
+        del log[t]                                   # flagged and set aside on the same day: never an idea
+    for t, rec in log.items():
+        if rec.get("status") == "active" and t not in day["ideas"]:
+            aside = any(x["ticker"] == t for x in review.get("set_aside") or [])
+            rec.update(status="dropped", dropped_date=today, drop_reason="set aside" if aside else "stopped passing")
+    return history
+
+
+def scorecard(history: dict) -> dict | None:
+    """Every idea scored from the day it was flagged to today (or to the day it was dropped),
+    against the S&P 500 (SPY) over the same days."""
+    rows = []
+    for t, r in (history.get("ideas") or {}).items():
+        if not (r.get("first_price") and r.get("last_price")):
+            continue
+        ret = r["last_price"] / r["first_price"] - 1
+        spy = (r["last_spy"] / r["first_spy"] - 1) if r.get("first_spy") and r.get("last_spy") else None
+        rows.append({"ticker": t, "name": r.get("name", ""), "from": r["first_date"], "to": r["last_date"],
+                     "status": r["status"], "return": round(ret, 4), "spy": None if spy is None else round(spy, 4),
+                     "beat": None if spy is None else ret > spy})
+    if not rows:
+        return None
+    n = len(rows)
+    scored = [x for x in rows if x["spy"] is not None]
+    rows.sort(key=lambda x: x["return"], reverse=True)
+    first = min(x["from"] for x in rows)
+    return {"since": first, "ideas": n, "avg_return": round(sum(x["return"] for x in rows) / n, 4),
+            "avg_spy": round(sum(x["spy"] for x in scored) / len(scored), 4) if scored else None,
+            "hit_rate": round(sum(1 for x in scored if x["beat"]) / len(scored), 4) if scored else None,
+            "rows": rows}
+
+
+def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None = None) -> dict:
+    today = today or date.today().isoformat()
+    state = Path(state_dir)
+    history = load_json(state / "history.json", {})
+    ledger = load_json(state / "research.json", {})
+    apply_ledger(review, ledger, today)
+    rerank(review)
+    review["changes"] = changes(review, history, today)
+    review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p)
+    record(history, review, today)
+    review["scorecard"] = scorecard(history)
+    review["research_queue"] = research_queue(review)
+    review["review_date"] = today
+    state.mkdir(parents=True, exist_ok=True)
+    (state / "history.json").write_text(json.dumps(history, indent=1))
+    return review

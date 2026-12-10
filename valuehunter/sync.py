@@ -90,6 +90,11 @@ def main(argv=None) -> int:
     a = sub.add_parser("annotate")
     a.add_argument("review")
     a.add_argument("notes")
+    q = sub.add_parser("research", help="record today's news check in the ledger and refresh the review")
+    q.add_argument("review")
+    q.add_argument("notes")
+    q.add_argument("--state", default="state")
+    q.add_argument("--profile", default="aggressive")
     r = sub.add_parser("archive")
     r.add_argument("review", nargs="?", default="out/review.json")
     args = ap.parse_args(argv)
@@ -97,6 +102,19 @@ def main(argv=None) -> int:
         print(f"wrote {write_holdings(read_docs(args.docs), args.out)} holdings to {args.out}")
     elif args.cmd == "annotate":
         print(f"added {annotate(args.review, args.notes)} notes")
+    elif args.cmd == "research":
+        from .config import profile
+        from .daily import finalize, load_json, update_ledger
+        state = Path(args.state)
+        ledger = update_ledger(load_json(state / "research.json", {}), json.loads(Path(args.notes).read_text()),
+                               date.today().isoformat())
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "research.json").write_text(json.dumps(ledger, indent=1))
+        review = json.loads(Path(args.review).read_text())
+        finalize(review, state, profile(args.profile))
+        Path(args.review).write_text(json.dumps(review, indent=1, default=str))
+        left = review.get("research_queue") or []
+        print(f"ledger has {len(ledger)} stocks; still to check: {', '.join(left) if left else 'none'}")
     else:
         print(f"saved {archive(args.review)}")
     return 0

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 
 from .config import Profile
+from .sectors import kind as sector_kind, uses_altman
 
 DISTRESS_Z = 1.81
 SAFE_Z = 2.99
@@ -31,14 +32,16 @@ def is_financial(sic: int | None) -> bool:
     return sic is not None and 6000 <= sic <= 6799
 
 
-def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
+def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | None = None) -> Verdict:
     warnings: list[str] = []
-    z, fs = getattr(s, "altman_z", None), getattr(s, "fscore", None)
+    kind = kind or sector_kind(sic)
+    z = getattr(s, "altman_z", None) if uses_altman(sic) else None
+    fs = getattr(s, "fscore", None)
     distressed = z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore)
 
-    if is_financial(sic):
-        return Verdict("REVIEW", ["Bank, insurer or other financial company: earnings-power and cash-flow models "
-                                  "do not fit. Judge it on book value, credit quality and filings."], warnings)
+    if kind == "skip":
+        return Verdict("REVIEW", ["Fund, trust, REIT or property company: earnings-power and cash-flow models "
+                                  "do not fit. Judge it on asset value, payout and filings."], warnings)
     if v.base is None:
         return Verdict("REVIEW", ["Could not estimate a value from SEC filings (no positive earnings, cash flow "
                                   "or tangible assets). Check the latest filings by hand."], warnings)
@@ -50,24 +53,38 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
         warnings.append(f"Balance sheet in the grey zone (Altman Z {z:.1f})")
     if fs is not None and fs <= p.weak_fscore and not distressed:
         warnings.append(f"Fundamentals weakening (F-score {fs}/9)")
-    nde = getattr(s, "net_debt_ebitda", None)
+    nde = getattr(s, "net_debt_ebitda", None) if kind == "operating" else None
     if nde is not None and nde > 4:
         warnings.append(f"Heavy debt: net debt is {nde:.1f}x operating earnings before depreciation")
     oe = getattr(s, "owner_earnings", None)
-    if oe is not None and oe < 0:
+    if oe is not None and oe < 0 and getattr(v, "growth_investing", False):
+        warnings.append("Free cash flow is negative because of heavy growth spending: fine while the new capacity "
+                        "earns its keep, a real risk if demand disappoints")
+    elif oe is not None and oe < 0:
         warnings.append("Burning cash: free cash flow after stock pay is negative")
 
     if v.margin_of_safety is not None and v.margin_of_safety > 0.8:
         warnings.insert(0, "Looks almost too cheap (price under a fifth of the estimate): usually a one-off, a spin-off, "
                            "a pending deal or a data quirk. Check the filings and news before acting.")
 
-    # 1. peaked
+    # 1. peaked (a high-return business still compounding near the hurdle is trimmed, not sold)
+    irr, ronic = getattr(v, "implied_return", None), getattr(v, "ronic", None)
+    compounder = (irr is not None and ronic is not None and ronic >= 1.5 * p.discount_rate
+                  and irr >= p.compounder_return_floor)
+    peaked = None
     if price >= v.bull:
-        return Verdict("SELL", [f"Price {_money(price)} is above even the optimistic value {_money(v.bull)}: "
-                                "the market already pays for the best case."], warnings)
-    if price > v.base * (1 + p.sell_premium):
-        return Verdict("SELL", [f"Price {_money(price)} is {_pct(price / v.base - 1)} above the estimated value "
-                                f"{_money(v.base)}: no margin of safety left, and then some."], warnings)
+        peaked = (f"Price {_money(price)} is above even the optimistic value {_money(v.bull)}: "
+                  "the market already pays for the best case")
+    elif price > v.base * (1 + p.sell_premium):
+        peaked = (f"Price {_money(price)} is {_pct(price / v.base - 1)} above the estimated value "
+                  f"{_money(v.base)}: no margin of safety left, and then some")
+    if peaked and compounder:
+        return Verdict("TRIM", [f"{peaked}. But it earns {ronic:.0%} on new investment and should still return "
+                                f"about {irr:.1%} a year from here, a little under your {p.discount_rate:.0%} hurdle: "
+                                "trim and move the money to cheaper ideas, rather than sell it all."], warnings)
+    if peaked:
+        tail = "" if irr is None else f" Expected return from here: about {irr:.1%} a year."
+        return Verdict("SELL", [f"{peaked}.{tail}"], warnings)
 
     # 2. risk out of proportion to the return left
     if distressed:
