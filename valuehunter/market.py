@@ -55,12 +55,16 @@ def _trend(item: dict) -> dict:
 def snapshot(review: dict, fh, fred_get, today: date, now: datetime | None = None) -> dict:
     missing: list[str] = []
 
+    last_trade: dict[str, int] = {}
+
     def moves(symbols) -> dict[str, float]:
         out = {}
         for s in symbols:
             q = fh.quote(s) if fh else None
             if q:
                 out[s] = q["change_pct"]
+                if q.get("time"):
+                    last_trade[s] = q["time"]
         return out
 
     indices, sectors = moves(INDICES), moves(SECTORS)
@@ -109,7 +113,10 @@ def snapshot(review: dict, fh, fred_get, today: date, now: datetime | None = Non
                        for t, e in (cal or {}).items() if t in tickers), key=lambda x: x["date"])
     fomc = [f for f in FOMC if f["date"] >= today.isoformat()][:2]
 
-    snap = {"date": today.isoformat(), "session_date": session_date(today, now).isoformat(),
+    session = session_date(today, now)
+    if last_trade.get("SPY"):                         # the feed knows holidays; the calendar guess doesn't
+        session = (datetime(1970, 1, 1) + timedelta(seconds=last_trade["SPY"] - 5 * 3600)).date()
+    snap = {"date": today.isoformat(), "session_date": session.isoformat(),
             "indices": indices, "sectors": sectors, "names": {**INDICES, **SECTORS},
             "rates": rates, "vix": level("VIXCLS"), "oil": level("DCOILWTICO"), "dollar": level("DTWEXBGS"),
             "stocks": stocks, "calendar": {"earnings": earnings, "fomc": fomc}, "missing": missing}

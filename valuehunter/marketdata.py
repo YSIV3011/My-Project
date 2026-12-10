@@ -41,7 +41,10 @@ class Finnhub:
         d = self._call(f"/quote?symbol={sym}")
         if not isinstance(d, dict) or not d.get("c") or not d.get("pc"):
             return None
-        return {"price": d["c"], "prev": d["pc"], "change_pct": round(d["c"] / d["pc"] - 1, 6)}
+        q = {"price": d["c"], "prev": d["pc"], "change_pct": round(d["c"] / d["pc"] - 1, 6)}
+        if isinstance(d.get("t"), (int, float)) and d["t"] > 0:
+            q["time"] = int(d["t"])                    # when the last price was set (unix seconds)
+        return q
 
     def earnings(self, start: date, end: date) -> dict[str, dict]:
         d = self._call(f"/calendar/earnings?from={start.isoformat()}&to={end.isoformat()}")
@@ -82,7 +85,10 @@ def flag_earnings(items: list[dict], calendar: dict[str, dict], today: date, wit
         e = calendar.get(it.get("ticker"))
         if not e:
             continue
-        days = (date.fromisoformat(e["date"]) - today).days
+        try:
+            days = (date.fromisoformat(e["date"]) - today).days
+        except (TypeError, ValueError):
+            continue                                  # a bad date from the feed never stops the review
         if 0 <= days <= within:
             it["earnings"] = {"date": e["date"], "days": days}
             line = f"Reports results in {days} days: the price can jump either way"

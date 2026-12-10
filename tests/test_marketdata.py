@@ -68,3 +68,14 @@ def test_results_due_within_two_weeks_are_flagged():
     assert items[0]["earnings"] == {"date": "2026-12-13", "days": 3}
     assert "Reports results in 3 days: the price can jump either way" in items[0]["evidence_against"]
     assert "earnings" not in items[1] and "earnings" not in items[2]
+
+
+def test_a_malformed_earnings_date_is_skipped_not_fatal():
+    items = [{"ticker": "AAA"}, {"ticker": "BBB"}]
+    flag_earnings(items, {"AAA": {"date": "2026-13-45"}, "BBB": {"date": "2026-12-12"}}, date(2026, 12, 10))
+    assert "earnings" not in items[0] and items[1]["earnings"]["days"] == 2
+
+
+def test_quote_keeps_the_time_of_the_last_trade():
+    g = fake({"/quote?symbol=SPY": Resp(data={"c": 606.0, "pc": 600.0, "t": 1765486800})})
+    assert Finnhub(get=g).quote("SPY")["time"] == 1765486800

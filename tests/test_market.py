@@ -142,3 +142,15 @@ def test_snapshot_carries_market_and_holding_news_when_the_client_has_it():
     assert snap["news"][0]["headline"] == "h"
     assert set(snap["company_news"]) == {"HLD"}                 # holdings only, not ideas
     assert "news" not in snapshot(REVIEW, FakeFinnhub(QUIET), fred_get(RATES), date(2026, 12, 11))
+
+
+def test_session_date_comes_from_the_last_trade_when_known():
+    class Timed(FakeFinnhub):
+        def quote(self, sym):
+            q = super().quote(sym)
+            if q and sym == "SPY":
+                q["time"] = int(datetime(2026, 12, 11, 21, 0).timestamp() - datetime(1970, 1, 1).timestamp())
+            return q
+    # Monday 14 Dec as a holiday: Tuesday's run must still say Friday's session
+    snap = snapshot(REVIEW, Timed(QUIET), fred_get(RATES), date(2026, 12, 15))
+    assert snap["session_date"] == "2026-12-11"
