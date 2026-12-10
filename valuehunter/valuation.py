@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from statistics import mean
+from statistics import mean, median
 
 from .config import Profile
 from .facts import Fundamentals
@@ -79,6 +79,7 @@ class Valuation:
     implied_return: float | None = None   # yearly return from today's price if the base case plays out
                                           # (after the owner's dividend withholding)
     dividend_yield: float | None = None
+    special_dividend: bool = False        # the last year's payout included a one-off special dividend
     implied_growth: float | None = None   # 5-year growth today's price needs to earn the hurdle rate
     implied_growth_capped: bool = False
     growth_investing: bool = False        # capex well above depreciation while growing fast   # True: price needs more growth than the company's returns can fund
@@ -191,12 +192,28 @@ def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> 
     return _after_withholding(_value(f, s, p, kind), f, s, p)
 
 
+def regular_dividends(f: Fundamentals) -> tuple[float | None, bool]:
+    """Last year's dividends without one-off specials: if the trailing payout is over twice the
+    typical (median of up to 3 earlier fiscal years), the typical amount is used instead."""
+    ttm = f.ttm("dividends")
+    earlier = [v for _, v in f.annual("dividends")[:-1][-3:]]
+    if ttm and earlier:
+        typical = median(earlier)
+        if typical > 0 and ttm > 2 * typical:
+            return typical, True
+    return ttm, False
+
+
 def _after_withholding(v: Valuation, f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
     """Dividends reach a non-treaty foreign owner less the US withholding; buybacks and retained
     profit don't. The per-share values stay pre-tax; the expected yearly return is cut by w x yield."""
-    div, mcap = f.ttm("dividends"), s.market_cap
+    (div, special), mcap = regular_dividends(f), s.market_cap
     if not div or div <= 0 or not mcap or mcap <= 0:
         return v
+    if special:
+        v.special_dividend = True
+        v.notes.append("Last year's payout included a one-off special dividend: only the regular dividend is "
+                       "counted in the yield")
     v.dividend_yield = div / mcap
     cost = p.dividend_withholding * v.dividend_yield
     if v.implied_return is not None and cost > 0:

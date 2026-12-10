@@ -187,3 +187,16 @@ def test_listed_partnerships_are_recognised_by_name():
     assert is_partnership("Example Pipeline Limited Partnership")
     assert not is_partnership("PJT Partners Inc.")
     assert not is_partnership("Help Group")
+
+
+def test_one_off_special_dividend_is_not_counted_as_regular(company):
+    from valuehunter.valuation import regular_dividends
+    f = company(n_years=4, equity=200, debt_total=0, goodwill=0, intangibles=0, dividends=10,
+                years={2025: {"dividends": 60}})
+    assert regular_dividends(f) == (10.0, True)
+    s = snapshot(f, price=10.0)
+    v = value(f, s, P)
+    assert v.dividend_yield == pytest.approx(10 / s.market_cap)
+    assert v.special_dividend is True and any("one-off" in n for n in v.notes)
+    steady = company(n_years=4, dividends=10)
+    assert regular_dividends(steady) == (10.0, False)
