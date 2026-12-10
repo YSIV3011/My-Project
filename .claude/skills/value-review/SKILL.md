@@ -110,5 +110,6 @@ Then `python -m valuehunter.sync archive` keeps a dated copy in `out/history/`.
 Lead with what changed since the last review (the `changes` list), then the plan's moves, most
 urgent first, one line each with the reason, then the expected return and bear-case loss before
 and after the plan. Then the top three opportunities and anything news changed. End with the app
-link. These are prompts to look closer, not orders: say so once, briefly, and mention taxes on
-sales and making big changes in stages. On a quiet day, say it was quiet in one or two lines.
+link. These are prompts to look closer, not orders: say so once, briefly. Pass on the plan's
+note (the owner's tax position: dividend withholding, no tax on gains, the estate-tax line) only
+where it matters today, and mention making big changes in stages. On a quiet day, say it was quiet in one or two lines.

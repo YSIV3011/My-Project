@@ -170,6 +170,8 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
             continue
         if sic is None or sector_kind(sic, f.investment_company) != "operating":
             continue  # banks, insurers, funds and lenders: the screen's cheapness tests don't fit
+        if p.exclude_partnerships and f.partnership:
+            continue  # listed partnerships: heavy US withholding on sales and payouts for a non-US owner
         s = snapshot(f, c["price"])
         v = value(f, s, p)
         if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:

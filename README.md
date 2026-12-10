@@ -41,6 +41,9 @@ Results show in a private app on claude.ai. It suggests; you decide. It never tr
 - **The plan**: sales and trims fund the best-ranked ideas that passed a news check (at most 5 new
   positions, 3% minimum, 2% cash), and it shows the expected return, bear-case loss and largest
   position before and after.
+- **Your taxes** (`config.py`): set for a non-US investor without a US tax treaty. The 30% US
+  withholding on dividends comes off every expected return, listed partnerships are left out (10% of
+  the sale amount withheld), and the plan warns when US shares pass the $60,000 estate-tax line.
 - **Every day**: the review remembers the last one. It lists what changed (new ideas, verdict
   changes, big moves, red-flag filings), keeps a dated research ledger (re-checked weekly or on any
   change), and scores every idea from the day it was flagged against the S&P 500.

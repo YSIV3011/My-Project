@@ -50,3 +50,14 @@ def test_plan_funds_buys_from_sales_and_reports_before_after():
     assert "UNCHECKED" not in {b["ticker"] for b in buys}
     assert plan["after"]["expected_return"] > plan["before"]["expected_return"]
     assert plan["after"]["largest_position"] <= P.max_position
+
+
+def test_plan_note_reflects_the_owners_tax_position():
+    from dataclasses import replace
+    pf = {"total_value": 100000, "cash_weight": 0.02, "positions": [
+        {**item(ticker="BIG"), "action": "HOLD", "weight": 0.98, "value": 98000, "reasons": ["fine"]}]}
+    note = make_plan(pf, [], P)["note"]
+    assert "no US tax" in note and "30%" in note and "estate tax" in note
+    small = {**pf, "positions": [{**pf["positions"][0], "value": 20000}]}
+    assert "estate tax" not in make_plan(small, [], P)["note"]
+    assert "Mind taxes" in make_plan(small, [], replace(P, taxed_on_gains=True))["note"]

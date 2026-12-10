@@ -89,6 +89,10 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
                        balance_date=s.balance_date,
                        valuation={k: getattr(v, k) for k in VALUATION_KEYS},
                        metrics={k: getattr(s, k) for k in METRIC_KEYS})
+            if p.exclude_partnerships and f.partnership:
+                pos["warnings"].append("Listed partnership: as a non-US owner, 10% of the whole sale amount is "
+                                       "withheld when you sell, payouts are taxed at up to 37%, and a US tax "
+                                       "return may be needed")
         positions.append(pos)
     positions.sort(key=lambda x: (ORDER.get(x["action"], 9), -(x["weight"] or 0)))
     counts: dict[str, int] = {}

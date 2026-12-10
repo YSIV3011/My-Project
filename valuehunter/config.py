@@ -34,6 +34,11 @@ class Profile:
     max_new_positions: int = 5
     cash_reserve: float = 0.02
     cash_yield: float = 0.04
+    # the owner's tax position: a non-US investor whose country has no income tax treaty with the US
+    dividend_withholding: float = 0.30  # US tax withheld from dividends; counted in every expected return
+    taxed_on_gains: bool = False        # no US tax on stock gains for non-US investors
+    exclude_partnerships: bool = True   # listed partnerships: 10% of the whole sale amount withheld, payouts taxed
+    estate_tax_threshold: float = 60_000  # US shares above this can face US estate tax (up to 40%) for non-US owners
     # screen
     mcap_min: float = 50e6
     mcap_max: float = 10e9

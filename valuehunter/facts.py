@@ -6,6 +6,8 @@ reporting period the value comes from the first concept that reports it.
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -137,6 +139,7 @@ class Fundamentals:
     series: dict[str, dict[tuple, float]] = field(default_factory=dict)
     dei_shares: dict[str, float] = field(default_factory=dict)
     investment_company: bool = False  # funds and business development companies report "net investment income"
+    partnership: bool = False         # a listed limited partnership: K-1s, and extra US withholding for non-US owners
 
     # ---- durations -------------------------------------------------------
     def annual(self, key: str) -> list[tuple[str, float]]:
@@ -235,6 +238,15 @@ class Fundamentals:
         return best
 
 
+PARTNERSHIP_NAME = re.compile(r"(\bL\.?\s?P\.?|\bLIMITED PARTNERSHIP)\s*$", re.I)
+
+
+def is_partnership(name: str) -> bool:
+    """By legal name. Accounting tags are no help: many corporations hold partnership units.
+    A few LPs elect to be taxed as corporations; treating them as partnerships only errs on caution."""
+    return bool(PARTNERSHIP_NAME.search((name or "").strip()))
+
+
 def extract(companyfacts: dict) -> Fundamentals:
     facts = companyfacts.get("facts", {})
     gaap = facts.get("us-gaap", {})
@@ -248,6 +260,7 @@ def extract(companyfacts: dict) -> Fundamentals:
         if merged:
             out.series[key] = merged
     out.investment_company = any(k.startswith("NetInvestmentIncome") for k in gaap)
+    out.partnership = is_partnership(out.name)
     dei = facts.get("dei", {})
     if DEI_SHARES in dei:
         for (_, end), f in _dedupe(_units(dei[DEI_SHARES])).items():

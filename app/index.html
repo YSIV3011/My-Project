@@ -248,7 +248,7 @@ function render(){
    <li><b>Sizing:</b> each position's bear case may cost at most ${pct(prof.position_risk)} of the portfolio, capped at ${pct(prof.max_position)}, scaled by conviction (F-score, balance sheet, the news check, insider buying, red flags in filings and accounts, and price trend).</li>
    <li><b>Trim:</b> a position above ${pct(prof.max_position)} of the portfolio, or a price between the base value and the sell line.</li>
    <li><b>Add:</b> at least ${pct(prof.add_mos)} below the base value, F-score ${esc(prof.min_fscore_add)} or more, no distress, bear-case loss within ${pct(prof.max_loss)}.</li>
-   <li><b>Values:</b> base blends earnings power (normalised operating margin × revenue, no growth, at a ${pct(prof.discount_rate)} required return) with discounted free cash flow after stock pay. High-return businesses lean on the cash-flow model, low-return ones get no credit for growth. Bear and bull flex growth by 4 points; net current assets set the floor.</li></ul>`;
+   <li><b>Your taxes:</b> ${prof.dividend_withholding?`the US withholds ${pct(prof.dividend_withholding)} of every dividend, so each expected return is shown after that cost; `:""}${prof.taxed_on_gains===false?"selling at a gain carries no US tax for a non-US investor; ":""}${prof.exclude_partnerships?"listed partnerships (names ending in LP) are left out, because the US withholds 10% of the whole sale amount and taxes their payouts; ":""}${prof.estate_tax_threshold?`above $${Math.round(prof.estate_tax_threshold).toLocaleString("en-US")} in US shares, US estate tax can apply to a non-US owner, and the plan will say so.`:""}</li></ul>`;
   $("foot").textContent=`Sources: ${(R.sources||[]).join("; ")}. Estimates come from public filings and simple models; they can be wrong, and the verdicts are prompts to look closer, not instructions. ${(R.notes||[]).join(" ")}`;
 }
 
@@ -293,7 +293,7 @@ function open(p,isOp){
    ${kv("EV / operating profit",fx(m.ev_ebit))}${kv("Owner-earnings yield",pct(m.fcf_yield??p.oe_yield))}${kv("Return on capital",pct(m.roic??p.roic))}${kv("Price / earnings",fx(m.pe))}
    ${kv("F-score (0-9)",m.fscore??p.fscore??"–")}${kv("Altman Z",fx(m.altman_z??p.altman_z))}${kv("Net debt / EBITDA",fx(m.net_debt_ebitda))}${kv("Market value",big(m.market_cap??p.market_cap))}
    ${p.weight!=null?kv("Share of portfolio",pct(p.weight)):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}
-   ${kv("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–")}${kv("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–")}
+   ${kv("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–")}${num(v.dividend_yield)?kv("Dividend yield"+((R.profile||{}).dividend_withholding?` (${pct(R.profile.dividend_withholding)} withheld)`:""),pct1(v.dividend_yield)):""}${kv("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–")}
    ${kv("Growth assumed (base)",pct(v.growth))}${kv("Return on new investment",pct(v.ronic))}
    ${num(p.target_weight)?kv("Plan: target weight",pct1(p.target_weight)):num(p.suggested_weight)?kv("Suggested size",pct1(p.suggested_weight)):""}${num(p.conviction)?kv("Conviction (0.3-1.1)",fx(p.conviction,2)):""}</div>
    ${chart(p)}${signalsHtml(p)}

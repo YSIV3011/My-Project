@@ -155,5 +155,19 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         m["price"] = price
     cash_after = max(free, 0.0) + p.cash_reserve
     return {"moves": moves, "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
-            "note": "Suggestions sized to your limits, not orders. Check each one, mind taxes on sales, and "
-                    "consider making big changes in stages over a few weeks rather than all at once."}
+            "note": _note(total, positions, p)}
+
+
+def _note(total: float, positions: list[dict], p: Profile) -> str:
+    parts = ["Suggestions sized to your limits, not orders. Check each one, and consider making big changes "
+             "in stages over a few weeks rather than all at once."]
+    parts.append("Mind taxes on sales." if p.taxed_on_gains else
+                 "Selling at a gain carries no US tax for a non-US investor, so switching costs only the trading fees.")
+    if p.dividend_withholding:
+        parts.append(f"Expected returns already allow for the {p.dividend_withholding:.0%} US tax withheld from "
+                     "dividends, so companies that return cash through buybacks suit you better.")
+    us = sum(x.get("value") or 0.0 for x in positions)
+    if p.estate_tax_threshold and us > p.estate_tax_threshold:
+        parts.append(f"Your US shares (${us:,.0f}) are above ${p.estate_tax_threshold:,.0f}: for a non-US owner, US "
+                     "estate tax of up to 40% can apply to the excess. Worth asking a tax adviser about it.")
+    return " ".join(parts)

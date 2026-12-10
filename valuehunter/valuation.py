@@ -24,7 +24,7 @@ MAX_REINVEST = 0.8
 
 VALUATION_KEYS = ("method", "bear", "base", "bull", "margin_of_safety", "upside", "downside", "reward_risk",
                   "epv", "epv_low", "dcf_base", "dcf_bull", "dcf_bear", "vd_base", "vd_bull", "vd_bear",
-                  "ncav_ps", "tangible_bv_ps", "growth", "ronic", "implied_return", "implied_growth",
+                  "ncav_ps", "tangible_bv_ps", "growth", "ronic", "implied_return", "dividend_yield", "implied_growth",
                   "implied_growth_capped", "growth_investing", "expected_value", "expected_upside")
 
 
@@ -77,6 +77,8 @@ class Valuation:
     growth: float | None = None
     ronic: float | None = None            # return assumed on new investment
     implied_return: float | None = None   # yearly return from today's price if the base case plays out
+                                          # (after the owner's dividend withholding)
+    dividend_yield: float | None = None
     implied_growth: float | None = None   # 5-year growth today's price needs to earn the hurdle rate
     implied_growth_capped: bool = False
     growth_investing: bool = False        # capex well above depreciation while growing fast   # True: price needs more growth than the company's returns can fund
@@ -186,6 +188,26 @@ def _finish(v: Valuation, price: float) -> Valuation:
 
 
 def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> Valuation:
+    return _after_withholding(_value(f, s, p, kind), f, s, p)
+
+
+def _after_withholding(v: Valuation, f: Fundamentals, s: Snapshot, p: Profile) -> Valuation:
+    """Dividends reach a non-treaty foreign owner less the US withholding; buybacks and retained
+    profit don't. The per-share values stay pre-tax; the expected yearly return is cut by w x yield."""
+    div, mcap = f.ttm("dividends"), s.market_cap
+    if not div or div <= 0 or not mcap or mcap <= 0:
+        return v
+    v.dividend_yield = div / mcap
+    cost = p.dividend_withholding * v.dividend_yield
+    if v.implied_return is not None and cost > 0:
+        v.implied_return -= cost
+        if cost >= 0.002:
+            v.notes.append(f"Pays {v.dividend_yield:.1%} a year in dividends; the {p.dividend_withholding:.0%} US "
+                           f"withholding costs you about {cost:.1%} a year (taken off the expected return)")
+    return v
+
+
+def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> Valuation:
     v = Valuation(method="none")
     sh = s.shares
     if not sh:

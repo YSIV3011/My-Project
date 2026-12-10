@@ -164,3 +164,26 @@ def test_financials_are_valued_on_book_and_return_on_equity(company):
     assert v.base == pytest.approx(10.0 * (0.14 - g) / (P.discount_rate - g))
     assert v.bear < v.base < v.bull
     assert v.implied_return == pytest.approx(g + 10.0 * (0.14 - g) / 10.0)
+
+
+def test_dividend_withholding_is_taken_off_the_expected_return(company):
+    from dataclasses import replace
+    plain = company(equity=200, debt_total=0, goodwill=0, intangibles=0)
+    payer = company(equity=200, debt_total=0, goodwill=0, intangibles=0, dividends=50)
+    s = snapshot(payer, price=10.0)
+    v0, v = value(plain, snapshot(plain, price=10.0), P), value(payer, s, P)
+    assert v.dividend_yield == pytest.approx(50 / s.market_cap)
+    assert v.implied_return == pytest.approx(v0.implied_return - P.dividend_withholding * v.dividend_yield)
+    assert v.base == pytest.approx(v0.base)  # per-share values stay pre-tax
+    assert any("withholding" in n for n in v.notes)
+    untaxed = value(payer, s, replace(P, dividend_withholding=0.0))
+    assert untaxed.implied_return == pytest.approx(v0.implied_return)
+
+
+def test_listed_partnerships_are_recognised_by_name():
+    from valuehunter.facts import is_partnership
+    assert is_partnership("Westlake Chemical Partners LP")
+    assert is_partnership("Black Stone Minerals, L.P.")
+    assert is_partnership("Example Pipeline Limited Partnership")
+    assert not is_partnership("PJT Partners Inc.")
+    assert not is_partnership("Help Group")
