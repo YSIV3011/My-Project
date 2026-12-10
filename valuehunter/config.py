@@ -1,0 +1,46 @@
+"""Risk profiles: every threshold the verdicts and the screen use, in one place."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    # valuation
+    discount_rate: float = 0.10       # required annual return
+    terminal_growth: float = 0.025
+    tax_rate: float = 0.21
+    growth_cap: float = 0.12          # highest growth assumed for the next 5 years
+    growth_floor: float = -0.05
+    scenario_spread: float = 0.04     # bull / bear growth = base +/- this
+    # verdicts for holdings
+    sell_premium: float = 0.15        # SELL when price is this far above base value
+    add_mos: float = 0.25             # ADD when price is at least this far below base value
+    min_fscore_add: int = 4
+    weak_fscore: int = 3
+    distress_upside_ok: float = 0.50  # a distressed stock is held only if upside is at least this
+    reward_risk_min: float = 0.5      # SELL when upside / downside falls below this ...
+    big_downside: float = 0.30        # ... and the downside is at least this big
+    max_position: float = 0.20
+    # screen
+    mcap_min: float = 50e6
+    mcap_max: float = 10e9
+    screen_min_mos: float = 0.30
+    allow_grey_zone: bool = True
+    weights: dict = field(default_factory=lambda: {"value": 0.40, "quality": 0.30, "safety": 0.15, "size": 0.15})
+
+
+PROFILES: dict[str, Profile] = {
+    "aggressive": Profile(name="aggressive"),
+    "moderate": Profile(
+        name="moderate", add_mos=0.35, min_fscore_add=6, weak_fscore=4, distress_upside_ok=1.0,
+        reward_risk_min=1.0, big_downside=0.20, max_position=0.10, mcap_min=300e6, mcap_max=200e9,
+        screen_min_mos=0.35, allow_grey_zone=False,
+        weights={"value": 0.35, "quality": 0.30, "safety": 0.30, "size": 0.05},
+    ),
+}
+
+
+def profile(name: str = "aggressive", **overrides) -> Profile:
+    return replace(PROFILES[name], **overrides) if overrides else PROFILES[name]

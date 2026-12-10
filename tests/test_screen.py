@@ -1,0 +1,62 @@
+from datetime import date
+
+from valuehunter.config import PROFILES
+from valuehunter.prices import Quote
+from valuehunter.screen import periods, rank, stage1
+
+P = PROFILES["aggressive"]
+
+
+def test_periods_pick_last_full_year_and_reported_quarters():
+    y, quarters = periods(date(2026, 12, 10))
+    assert y == 2025
+    assert quarters == ["CY2026Q3I", "CY2026Q2I"]
+    y, quarters = periods(date(2026, 2, 1))
+    assert y == 2024
+    assert quarters[0] == "CY2025Q3I"
+
+
+def row(**kw):
+    base = dict(ticker="AAA", cik=1, name="A", exchange="NYSE", shares=100e6, revenue=500e6, ebit=60e6,
+                ocf=70e6, capex=10e6, sbc=2e6, cash=50e6, debt=20e6, equity=300e6, current_assets=200e6,
+                liabilities=150e6)
+    return {**base, **kw}
+
+
+def q(px):
+    return Quote(px, "2026-12-09", "test")
+
+
+def test_stage1_keeps_cheap_companies_in_size_range():
+    rows = [row(ticker="CHEAP", cik=1), row(ticker="DEAR", cik=2), row(ticker="HUGE", cik=3, shares=10e9),
+            row(ticker="OTCX", cik=4, exchange="OTC")]
+    prices = {"CHEAP": q(4.0), "DEAR": q(30.0), "HUGE": q(4.0), "OTCX": q(4.0)}
+    out = stage1(rows, prices, P)
+    assert [c["ticker"] for c in out] == ["CHEAP"]
+    c = out[0]
+    assert c["market_cap"] == 400e6
+    assert c["ev_ebit"] == (400e6 + 20e6 - 50e6) / 60e6
+    assert round(c["oe_yield"], 4) == round(58e6 / 400e6, 4)
+
+
+def test_stage1_lets_net_nets_through_even_with_losses():
+    r = row(ticker="NETNET", ebit=-5e6, ocf=-1e6, current_assets=500e6, liabilities=100e6)
+    out = stage1([r], {"NETNET": q(2.0)}, P)  # mcap 200M < NCAV 400M
+    assert out and out[0]["net_net"]
+
+
+def test_stage1_orders_by_cheapness():
+    rows = [row(ticker="A", cik=1), row(ticker="B", cik=2)]
+    out = stage1(rows, {"A": q(5.0), "B": q(3.0)}, P)
+    assert [c["ticker"] for c in out] == ["B", "A"]
+
+
+def test_rank_scores_and_explains():
+    cands = [
+        {"ticker": "X", "mos": 0.5, "oe_yield": 0.12, "fscore": 8, "roic": 0.2, "altman_z": 4.0, "market_cap": 200e6},
+        {"ticker": "Y", "mos": 0.3, "oe_yield": 0.05, "fscore": 4, "roic": 0.05, "altman_z": 2.0, "market_cap": 8e9},
+    ]
+    ranked = rank(cands, P)
+    assert [c["ticker"] for c in ranked] == ["X", "Y"]
+    assert 0 < ranked[1]["score"] < ranked[0]["score"] <= 100
+    assert set(ranked[0]["score_parts"]) == {"value", "quality", "safety", "size"}

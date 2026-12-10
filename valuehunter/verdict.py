@@ -1,0 +1,100 @@
+"""ADD / HOLD / TRIM / SELL / REVIEW for one holding, with the rule that fired written out in plain words."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+
+from .config import Profile
+
+DISTRESS_Z = 1.81
+SAFE_Z = 2.99
+
+
+@dataclass
+class Verdict:
+    action: str
+    reasons: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _money(x: float) -> str:
+    return f"${x:,.2f}"
+
+
+def _pct(x: float) -> str:
+    return f"{x:+.0%}"
+
+
+def is_financial(sic: int | None) -> bool:
+    return sic is not None and 6000 <= sic <= 6799
+
+
+def judge(s, v, weight: float, p: Profile, sic: int | None = None) -> Verdict:
+    warnings: list[str] = []
+    z, fs = getattr(s, "altman_z", None), getattr(s, "fscore", None)
+    distressed = z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore)
+
+    if is_financial(sic):
+        return Verdict("REVIEW", ["Bank, insurer or other financial company: earnings-power and cash-flow models "
+                                  "do not fit. Judge it on book value, credit quality and filings."], warnings)
+    if v.base is None:
+        return Verdict("REVIEW", ["Could not estimate a value from SEC filings (no positive earnings, cash flow "
+                                  "or tangible assets). Check the latest filings by hand."], warnings)
+
+    price = s.price
+    if z is not None and z < DISTRESS_Z and not distressed:
+        warnings.append(f"Altman Z {z:.1f} is in the distress zone, though the F-score ({fs}/9) is holding up")
+    elif z is not None and z < SAFE_Z:
+        warnings.append(f"Balance sheet in the grey zone (Altman Z {z:.1f})")
+    if fs is not None and fs <= p.weak_fscore and not distressed:
+        warnings.append(f"Fundamentals weakening (F-score {fs}/9)")
+    nde = getattr(s, "net_debt_ebitda", None)
+    if nde is not None and nde > 4:
+        warnings.append(f"Heavy debt: net debt is {nde:.1f}x operating earnings before depreciation")
+    oe = getattr(s, "owner_earnings", None)
+    if oe is not None and oe < 0:
+        warnings.append("Burning cash: free cash flow after stock pay is negative")
+
+    # 1. peaked
+    if price >= v.bull:
+        return Verdict("SELL", [f"Price {_money(price)} is above even the optimistic value {_money(v.bull)}: "
+                                "the market already pays for the best case."], warnings)
+    if price > v.base * (1 + p.sell_premium):
+        return Verdict("SELL", [f"Price {_money(price)} is {_pct(price / v.base - 1)} above the estimated value "
+                                f"{_money(v.base)}: no margin of safety left, and then some."], warnings)
+
+    # 2. risk out of proportion to the return left
+    if distressed:
+        msg = (f"Signs of financial distress: Altman Z {z:.1f} with F-score "
+               f"{'n/a' if fs is None else f'{fs}/9'}")
+        if v.upside < p.distress_upside_ok:
+            return Verdict("SELL", [f"{msg}, and only {_pct(v.upside)} upside to the estimated value."], warnings)
+        warnings.insert(0, f"{msg}. Held only because upside is {_pct(v.upside)}: keep the position small.")
+    if (v.upside > 0 and v.downside >= p.big_downside and v.reward_risk is not None
+            and v.reward_risk < p.reward_risk_min):
+        return Verdict("SELL", [f"Risk out of proportion: {_pct(-v.downside)} to the bear case "
+                                f"({_money(v.bear)}) against {_pct(v.upside)} to the estimated value "
+                                f"({_money(v.base)})."], warnings)
+
+    # 3. trim
+    if weight > p.max_position:
+        return Verdict("TRIM", [f"Position is {weight:.0%} of the portfolio (limit {p.max_position:.0%}): "
+                                "one bad surprise would hurt too much."], warnings)
+    if price > v.base:
+        return Verdict("TRIM", [f"Trading at about fair value ({_pct(price / v.base - 1)} vs the estimated value "
+                                f"{_money(v.base)}): little return left for the risk."], warnings)
+
+    # 4. add
+    quality_ok = fs is None or fs >= p.min_fscore_add
+    if v.margin_of_safety >= p.add_mos and quality_ok and not distressed:
+        fs_txt = "" if fs is None else f", F-score {fs}/9"
+        return Verdict("ADD", [f"Trading {v.margin_of_safety:.0%} below the estimated value {_money(v.base)}"
+                               f" ({_pct(v.upside)} upside{fs_txt})."], warnings)
+
+    reason = (f"Below the estimated value {_money(v.base)} by {v.margin_of_safety:.0%} "
+              f"({_pct(v.upside)} upside)")
+    if v.margin_of_safety >= p.add_mos and not quality_ok:
+        reason += f", but the F-score ({fs}/9) is too weak to add more"
+    return Verdict("HOLD", [reason + "."], warnings)

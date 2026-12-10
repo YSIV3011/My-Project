@@ -1,0 +1,8 @@
+# personal data: never commit (this repository is public)
+portfolio/
+out/
+.cache/
+*.env
+.env*
+__pycache__/
+.pytest_cache/

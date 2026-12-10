@@ -1,0 +1,35 @@
+import json
+
+from valuehunter.portfolio import load
+from valuehunter.sync import annotate, read_docs, write_holdings
+
+
+def test_db_docs_round_trip_to_engine_csv(tmp_path):
+    src = tmp_path / "docs.jsonl"
+    src.write_text("\n".join([
+        json.dumps({"id": "ACME", "data": {"ticker": "ACME", "shares": 100, "cost": 12.5, "thesis": "cheap, net cash"}}),
+        json.dumps({"id": "BRK-B", "data": {"ticker": "BRK-B", "shares": 3, "cost": None}}),
+        "not json",
+    ]))
+    out = tmp_path / "h.csv"
+    assert write_holdings(read_docs(src), out) == 2
+    holdings, cash = load(out)
+    by = {h.ticker: h for h in holdings}
+    assert by["ACME"].cost == 12.5 and by["ACME"].thesis == "cheap, net cash"
+    assert by["BRK-B"].shares == 3 and by["BRK-B"].cost is None
+
+
+def test_read_docs_accepts_json_array(tmp_path):
+    src = tmp_path / "docs.json"
+    src.write_text(json.dumps([{"ticker": "X", "shares": 1}]))
+    assert read_docs(src)[0]["ticker"] == "X"
+
+
+def test_annotate_adds_research_notes(tmp_path):
+    rev = tmp_path / "r.json"
+    rev.write_text(json.dumps({"portfolio": {"positions": [{"ticker": "AAA"}]}, "opportunities": [{"ticker": "BBB"}]}))
+    notes = tmp_path / "n.json"
+    notes.write_text(json.dumps({"aaa": ["CEO resigned in November"], "BBB": ["Guidance cut"]}))
+    assert annotate(rev, notes) == 2
+    r = json.loads(rev.read_text())
+    assert r["portfolio"]["positions"][0]["research"] == ["CEO resigned in November"]

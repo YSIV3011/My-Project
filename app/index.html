@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Value review</title>
+<meta name="claude:search" content="A private value-investing review of a stock portfolio. Each holding gets a verdict (add, hold, trim, sell) with reasons, shown as a colour field where blue is cheap and red is expensive against estimated value. Also lists new undervalued opportunities, a range chart of price against bear, base and bull values, and an editable holdings list. Like a stock screener or portfolio dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a sober trading-desk briefing: finding first, figures next, then what to do.
+   IDEA: a weather map of the portfolio's valuation: cold = cheap, hot = overheated.
+   PICTURE: full-bleed field of cells, one per holding, sized by weight, coloured price vs value.
+   COLOUR and TYPE: navy ground both themes; diverging blue-gray-red; Red Hat Display 800 + Red Hat Text.
+   LAYOUT: title + key figures, the field with a long legend bar, actions, range chart, opportunities, holdings. */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121d45;--line:#26325e;--ink:#eef1ff;--ink2:#a9b2d6;--ink3:#7d87b0;
+--c3:#86a2ff;--c2:#5677ee;--c1:#4459b4;--n:#4b505c;--d1:#9a4232;--d2:#e0502f;--d3:#ff8a66;--yel:#f7e463;--aq:#4fc1c6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+p{margin:.3em 0}.sub{color:var(--ink2)}.small{font-size:13px;color:var(--ink3)}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 36px;margin:22px 0 26px}.kpi b{display:block;font:800 clamp(24px,3vw,32px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--ink2)}
+.banner{background:var(--yel);color:#0b1433;padding:10px 14px;border-radius:8px;font-weight:500;margin-bottom:18px}
+.field{display:flex;flex-wrap:wrap;gap:2px;min-height:280px;border-radius:10px;overflow:hidden}
+.cell{flex:1 1 120px;min-height:130px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;border:0;text-align:start;font:inherit;color:inherit;position:relative}
+.cell:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.cell .t{font:800 22px/1 "Red Hat Display",sans-serif}.cell .a{font-weight:700;font-size:13px;letter-spacing:.02em}.cell .r{font-size:13px}
+.legend{margin-top:12px}.legend .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}.legend .bar i{flex:1}
+.legend .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-top:4px}
+.acts{display:grid;gap:10px}.act{display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 14px;background:var(--panel);border-radius:10px;padding:14px;cursor:pointer;border:0;color:inherit;font:inherit;text-align:start}
+.pill{display:inline-block;font-weight:700;font-size:13px;padding:3px 8px;border-radius:6px;text-align:center;align-self:start;white-space:nowrap}
+.SELL{background:var(--d2);color:#fff}.TRIM{background:var(--d1);color:#fff}.ADD{background:var(--c2);color:#fff}.HOLD{background:var(--n);color:#fff}.REVIEW{background:var(--yel);color:#0b1433}
+.warn{color:var(--yel);font-size:14px}.warn::before{content:"! ";font-weight:700}
+.rng{display:grid;gap:8px}.row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;font-size:14px}
+.track{position:relative;height:30px}.track .span{position:absolute;top:12px;height:6px;border-radius:4px;background:#5c6694}
+.track .base{position:absolute;top:8px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--bg)}
+.track .px{position:absolute;top:0;bottom:0;width:2px;background:var(--yel)}
+.axis{position:relative;height:20px;font-size:12px;color:var(--ink3);margin-left:74px}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.op{background:var(--panel);border-radius:10px;padding:16px;cursor:pointer;border:0;color:inherit;font:inherit;text-align:start}
+.op h3{margin:0;font:800 20px/1.1 "Red Hat Display",sans-serif}.meter{height:8px;background:var(--line);border-radius:4px;margin:8px 0}.meter i{display:block;height:100%;border-radius:4px;background:var(--aq)}
+ul{margin:.4em 0;padding-inline-start:1.1em}li{margin:.15em 0}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--ink2);font-weight:500;font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input,textarea{font:16px "Red Hat Text",sans-serif;background:#0e1838;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:9px;width:100%}
+button.b{font:500 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.b.pri{background:var(--yel);color:#0b1433;border-color:var(--yel);font-weight:700}
+.addrow{display:grid;grid-template-columns:1fr 1fr 1fr 2fr auto;gap:8px;margin-top:10px}
+#tip{position:fixed;pointer-events:none;background:#fff;color:#0b1433;padding:8px 10px;border-radius:8px;font-size:13px;max-width:260px;display:none;z-index:9}
+#dlg{position:fixed;inset:0;background:rgba(5,9,25,.7);display:none;z-index:8;overflow:auto;padding:max(3vw,12px)}
+#dlg .box{max-width:760px;margin:0 auto;background:var(--panel);border-radius:12px;padding:clamp(16px,3vw,28px)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 24px}
+.kv{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px}.kv b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#ai{white-space:pre-wrap;background:#0e1838;border-radius:8px;padding:12px;margin-top:10px;display:none}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+@media(max-width:600px){.addrow{grid-template-columns:1fr 1fr}.addrow .wide{grid-column:1/-1}.cell{min-height:104px}.row{grid-template-columns:52px minmax(0,1fr)}.axis{margin-left:62px}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--ink2)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.cell{transition:filter .15s}.cell:hover{filter:brightness(1.12)}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div id="banner"></div>
+  <h1 id="title">Reading your latest review…</h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="kpis" id="kpis"></div>
+  <div class="field" id="field" aria-label="Holdings coloured by price against estimated value"></div>
+  <div class="legend" aria-hidden="true"><div class="bar"><i style="background:var(--c3)"></i><i style="background:var(--c2)"></i><i style="background:var(--c1)"></i><i style="background:var(--n)"></i><i style="background:var(--d1)"></i><i style="background:var(--d2)"></i><i style="background:var(--d3)"></i></div>
+  <div class="lab"><span>Price far below value</span><span>Fair value</span><span>Price far above value</span></div></div>
+  <p class="small">Cell size is the share of your portfolio. Colour is today's price divided by the estimated value.</p>
+</div></header>
+
+<section class="band" style="background:#0e1838"><div class="wrap">
+  <h2>What to do</h2><div class="acts" id="acts"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Price against estimated value</h2>
+  <p class="sub">Each bar runs from the bear to the bull value, the dot is the base estimate, the yellow line is today's price. A dot right of the line means the stock trades below what it's worth.</p>
+  <div class="axis" id="axis"></div><div class="rng" id="rng"></div>
+</div></section>
+
+<section class="band" style="background:#0e1838"><div class="wrap">
+  <h2>New opportunities</h2><p class="sub" id="opsub"></p><div class="ops" id="ops"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Your holdings</h2>
+  <p class="sub" id="hsub">Keep this list current. Claude reads it at the start of every review.</p>
+  <table class="stack"><thead><tr><th>Ticker</th><th class="n">Shares</th><th class="n">Cost / share</th><th>Why you own it</th><th></th></tr></thead><tbody id="hrows"></tbody></table>
+  <form class="addrow" id="addf"><input id="fT" placeholder="Ticker" aria-label="Ticker" required><input id="fS" placeholder="Shares" inputmode="decimal" aria-label="Shares" required><input id="fC" placeholder="Cost / share" inputmode="decimal" aria-label="Cost per share"><input id="fN" class="wide" placeholder="Why you own it (optional)" aria-label="Why you own it"><button class="b pri">Save</button></form>
+  <details style="margin-top:14px"><summary>Paste a list from your broker</summary>
+    <p class="small">One holding per line: ticker, shares, cost per share. A header line is fine.</p>
+    <textarea id="paste" rows="5" placeholder="ACME, 120, 14.10&#10;BRK-B, 10, 402"></textarea>
+    <p><button class="b" id="imp" type="button">Add these</button> <button class="b" id="copy" type="button">Copy list as CSV</button> <span class="small" id="hmsg"></span></p>
+  </details>
+</div></section>
+
+<section class="band" style="background:#0e1838"><div class="wrap">
+  <details><summary>How the verdicts work</summary><div id="rules" class="sub"></div></details>
+  <p class="small" id="foot"></p>
+</div></section>
+
+<div id="tip" role="status"></div>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dT"><div class="box" id="dbox"></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=x=>typeof x==="number"&&isFinite(x);
+const money=x=>num(x)?"$"+x.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):"–";
+const big=x=>!num(x)?"–":Math.abs(x)>=1e12?"$"+(x/1e12).toFixed(2)+"T":Math.abs(x)>=1e9?"$"+(x/1e9).toFixed(1)+"B":Math.abs(x)>=1e6?"$"+(x/1e6).toFixed(0)+"M":"$"+Math.round(x).toLocaleString();
+const pct=(x,s)=>num(x)?(s&&x>0?"+":"")+(x*100).toFixed(0)+"%":"–";
+const fx=(x,d=1)=>num(x)?x.toFixed(d):"–";
+const BINS=[[.6,"c3",1],[.8,"c2",0],[.95,"c1",0],[1.05,"n",0],[1.15,"d1",0],[1.4,"d2",0],[1/0,"d3",1]];
+const tone=r=>{for(const [lim,c,dark] of BINS) if(r<lim) return {c:`var(--${c})`,ink:dark?"#0b1433":"#fff"};return {c:"var(--n)",ink:"#fff"}};
+const ratio=p=>p.action!=="REVIEW"&&p.valuation&&num(p.valuation.base)&&p.valuation.base>0&&num(p.price)?p.price/p.valuation.base:null;
+
+// Example data: fictional companies, shown until the first real review is published.
+const ex=(ticker,name,weight,price,bear,base,bull,action,reason,warnings=[],m={})=>({ticker,name,weight,price,shares:0,value:weight*184000,action,reasons:[reason],warnings,industry:m.ind||"",
+  valuation:base>0?{method:"earnings",bear,base,bull,margin_of_safety:(base-price)/base,upside:base/price-1,downside:Math.max(0,1-bear/price)}:{method:"none",base:null},
+  metrics:{ev_ebit:m.ev,fcf_yield:m.fy,roic:m.roic,fscore:m.f,altman_z:m.z,pe:m.pe,net_debt_ebitda:m.nd,market_cap:m.mc}});
+const EXAMPLE={example:true,generated_at:new Date().toISOString(),profile:{name:"aggressive",sell_premium:.15,add_mos:.25,min_fscore_add:4,max_position:.2,weak_fscore:3,distress_upside_ok:.5,reward_risk_min:.5,big_downside:.3,discount_rate:.1},
+ portfolio:{total_value:184000,cash:9200,cash_weight:.05,positions:[
+  ex("NRTH","Northfield Rail Parts",.24,38.1,30,49,61,"TRIM","Position is 24% of the portfolio (limit 20%): one bad surprise would hurt too much.",[],{ev:7.9,fy:.11,roic:.16,f:7,z:3.4,pe:9.8,nd:.8,mc:9.1e8}),
+  ex("GLMR","Glimmer Software",.18,112,41,63,80,"SELL","Price $112.00 is above even the optimistic value $80.00: the market already pays for the best case.",[],{ev:41,fy:.018,roic:.31,f:6,z:7.9,pe:58,nd:-.6,mc:2.2e10}),
+  ex("HALC","Halcyon Marine",.07,9.4,3.1,10.2,14,"SELL","Risk out of proportion: −67% to the bear case ($3.10) against +9% to the estimated value ($10.20).",["Heavy debt: net debt is 5.2x operating earnings before depreciation"],{ev:11,fy:.04,roic:.06,f:3,z:1.6,pe:14,nd:5.2,mc:3.1e8}),
+  ex("OAKS","Oakshade Foods",.15,21.5,19,33,40,"ADD","Trading 35% below the estimated value $33.00 (+53% upside, F-score 7/9).",[],{ev:6.4,fy:.13,roic:.14,f:7,z:3.1,pe:8.1,nd:1.1,mc:1.4e9}),
+  ex("PRSM","Prism Optical",.12,54,40,61,77,"HOLD","Below the estimated value $61.00 by 11% (+13% upside).",["Balance sheet in the grey zone (Altman Z 2.4)"],{ev:12.5,fy:.07,roic:.12,f:5,z:2.4,pe:15,nd:1.9,mc:4.4e9}),
+  ex("KILN","Kiln & Co",.10,14.2,13,27,35,"ADD","Trading 47% below the estimated value $27.00 (+90% upside, F-score 6/9).",["Balance sheet in the grey zone (Altman Z 2.2)"],{ev:5.1,fy:.16,roic:.11,f:6,z:2.2,pe:7,nd:2.3,mc:2.6e8}),
+  ex("VNTR","Vantor Biologics",.09,6.8,0,0,0,"REVIEW","Could not estimate a value from SEC filings (no positive earnings, cash flow or tangible assets). Check the latest filings by hand.",["Burning cash: free cash flow after stock pay is negative"],{f:2,z:.9})]},
+ opportunities:[
+  {ticker:"BRWK",name:"Brightwork Tools",industry:"Cutlery, handtools & general hardware",price:17.2,market_cap:4.1e8,score:78.4,mos:.48,upside:.92,downside:.12,oe_yield:.14,fscore:8,roic:.19,altman_z:3.8,why:["Trades 48% below the estimated value $33.10 (bear $15.10, bull $41.00)","Owner-earnings yield 14.0% at today's price","Improving fundamentals (F-score 8/9)","Small company ($410M): less analyst coverage, more room for mispricing"],risks:[]},
+  {ticker:"DLTA",name:"Delta Freight Lines",industry:"Trucking",price:23.9,market_cap:1.2e9,score:66.0,mos:.39,upside:.64,downside:.21,oe_yield:.11,fscore:6,roic:.13,altman_z:2.6,why:["Trades 39% below the estimated value $39.20","Enterprise value only 6.2x operating profit"],risks:["Balance sheet in the grey zone (Altman Z 2.6)"]},
+  {ticker:"SOLX",name:"Solex Components",industry:"Semiconductors",price:5.1,market_cap:1.6e8,score:61.2,mos:.52,upside:1.08,downside:.30,oe_yield:.09,fscore:5,roic:.09,altman_z:2.0,why:["Trades 52% below the estimated value $10.60","Net-net: current assets minus all liabilities exceed the market value"],risks:["Balance sheet in the grey zone (Altman Z 2.0)"]}],
+ sources:["Example data"],notes:[]};
+
+let R=null,H={},db=null;
+const tip=$("tip");
+function showTip(e,html){tip.innerHTML=html;tip.style.display="block";const x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8);tip.style.left=x+"px";tip.style.top=y+"px"}
+const hideTip=()=>{tip.style.display="none"};
+
+function render(){
+  const pf=R.portfolio||{positions:[],counts:{}},P=pf.positions||[],prof=R.profile||{};
+  $("banner").innerHTML=R.example?'<div class="banner">Example data: fictional companies, shown until Claude publishes your first review.</div>':"";
+  const c={};P.forEach(p=>c[p.action]=(c[p.action]||0)+1);
+  const parts=[["SELL","to sell"],["TRIM","to trim"],["ADD","worth adding to"],["REVIEW","to check by hand"]].filter(([a])=>c[a]).map(([a,t])=>`${c[a]} ${t}`);
+  $("title").textContent=P.length?(parts.length?parts.join(", ").replace(/, ([^,]*)$/," and $1"):"Every holding is a hold"):"No holdings yet";
+  const d=new Date(R.generated_at);
+  $("subtitle").textContent=`Review of ${d.toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})} · ${prof.name||""} risk profile · ${P.length} holdings`;
+  const valued=P.filter(p=>ratio(p)!=null&&p.value);const wv=valued.reduce((s,p)=>s+p.value,0);
+  const wr=wv?valued.reduce((s,p)=>s+ratio(p)*p.value,0)/wv:null;
+  $("kpis").innerHTML=[[big(pf.total_value),"portfolio value"],[wr?`${Math.round(wr*100)}¢`:"–","paid per $1 of estimated value"],[pct(pf.cash_weight),"in cash"],[String((R.opportunities||[]).length),"new opportunities"]]
+   .map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  $("field").innerHTML=P.map((p,i)=>{const r=ratio(p),t=r==null?{c:"var(--n)",ink:"#fff"}:tone(r);
+    return `<button class="cell" data-i="${i}" style="flex-grow:${Math.max(1,Math.round((p.weight||.02)*100))};background:${t.c};color:${t.ink}"><span class="t">${esc(p.ticker)}</span><span><span class="a">${esc(p.action)}</span><br><span class="r">${r==null?"no estimate":`price ${Math.round(r*100)}% of value`} · ${pct(p.weight)}</span></span></button>`}).join("")||'<p class="sub">Add your holdings below, then ask Claude to run a review.</p>';
+  $("field").querySelectorAll(".cell").forEach(el=>{const p=P[+el.dataset.i];
+    el.onmousemove=e=>showTip(e,`<b>${esc(p.ticker)}</b> ${esc(p.name)}<br>Price ${esc(money(p.price))} · value ${esc(money(p.valuation?.base))}<br>${esc(p.reasons?.[0]||"")}`);el.onmouseleave=hideTip;el.onclick=()=>open(p)});
+  const order=["SELL","TRIM","REVIEW","ADD"];
+  const acts=P.filter(p=>order.includes(p.action)).sort((a,b)=>order.indexOf(a.action)-order.indexOf(b.action));
+  $("acts").innerHTML=acts.map(p=>`<button class="act" data-t="${esc(p.ticker)}"><span class="pill ${esc(p.action)}">${esc(p.action)}</span><span><b>${esc(p.ticker)}</b> <span class="sub">${esc(p.name)}</span><br>${esc(p.reasons?.[0]||"")}${(p.warnings||[]).slice(0,2).map(w=>`<br><span class="warn">${esc(w)}</span>`).join("")}${(p.research||[]).slice(0,1).map(n=>`<br><span class="small">Research: ${esc(n)}</span>`).join("")}</span></button>`).join("")
+    ||'<p class="sub">Nothing to sell, trim or add today. Every holding is a hold.</p>';
+  $("acts").querySelectorAll(".act").forEach(el=>el.onclick=()=>open(P.find(p=>p.ticker===el.dataset.t)));
+  const rows=P.filter(p=>ratio(p)!=null);const top=Math.min(3,Math.max(2,...rows.map(p=>p.valuation.bull/p.price)));
+  const X=v=>Math.max(0,Math.min(100,v/top*100));
+  $("axis").innerHTML=[0,.5,1,1.5,2,2.5,3].filter(v=>v<=top).map(v=>`<span style="left:${X(v)}%">${v===1?"today's price":Math.round(v*100)+"%"}</span>`).join("");
+  $("rng").innerHTML=rows.map(p=>{const v=p.valuation,b=v.bear/p.price,u=v.bull/p.price,m=v.base/p.price;
+    return `<div class="row" data-t="${esc(p.ticker)}"><b>${esc(p.ticker)}</b><div class="track"><span class="px" style="left:${X(1)}%"></span><span class="span" style="left:${X(b)}%;width:${Math.max(.5,X(u)-X(b))}%"></span><span class="base" style="left:${X(m)}%"></span></div></div>`}).join("")||'<p class="sub">No valued holdings yet.</p>';
+  $("rng").querySelectorAll(".row").forEach(el=>{const p=P.find(q=>q.ticker===el.dataset.t),v=p.valuation;
+    el.onmousemove=e=>showTip(e,`<b>${esc(p.ticker)}</b> price ${esc(money(p.price))}<br>Bear ${esc(money(v.bear))} · base ${esc(money(v.base))} · bull ${esc(money(v.bull))}`);el.onmouseleave=hideTip});
+  const O=R.opportunities;
+  $("opsub").textContent=O==null?"The market screen needs a price feed. Ask Claude to set one up (a free Tiingo key), then run a review with the screen.":
+    O.length?"Ranked by a score that weighs how cheap the stock is (40%), business quality and improvement (30%), balance-sheet safety (15%) and small size (15%). Tap one for the full figures.":"The last screen found nothing cheap enough. That happens near market highs.";
+  $("ops").innerHTML=(O||[]).map((o,i)=>`<button class="op" data-i="${i}"><h3>${esc(o.ticker)} <span class="sub" style="font:500 15px 'Red Hat Text'">${esc(o.name)}</span></h3><span class="small">${esc(o.industry||"")} · ${esc(big(o.market_cap))}</span>
+    <div class="meter" aria-hidden="true"><i style="width:${Math.max(2,Math.min(100,o.score))}%"></i></div><span class="small">Score ${esc(fx(o.score))} · ${esc(pct(o.mos))} below value · ${esc(pct(o.upside,1))} upside · ${esc(pct(-o.downside))} to bear case</span>
+    <ul>${(o.why||[]).slice(0,3).map(w=>`<li>${esc(w)}</li>`).join("")}</ul>${(o.risks||[]).slice(0,2).map(w=>`<div class="warn">${esc(w)}</div>`).join("")}</button>`).join("");
+  $("ops").querySelectorAll(".op").forEach(el=>el.onclick=()=>open(O[+el.dataset.i],true));
+  $("rules").innerHTML=`<ul><li><b>Sell, peaked:</b> price above the bull value, or more than ${pct(prof.sell_premium)} above the base value.</li>
+   <li><b>Sell, too risky for the return:</b> signs of distress (Altman Z under 1.81 with a Piotroski F-score of ${esc(prof.weak_fscore)} or less) and under ${pct(prof.distress_upside_ok)} upside; or the fall to the bear value is ${esc(fx(1/(prof.reward_risk_min||.5),0))}x the rise to the base value and at least ${pct(prof.big_downside)}.</li>
+   <li><b>Trim:</b> a position above ${pct(prof.max_position)} of the portfolio, or a price between the base value and the sell line.</li>
+   <li><b>Add:</b> at least ${pct(prof.add_mos)} below the base value, F-score ${esc(prof.min_fscore_add)} or more, no distress.</li>
+   <li><b>Values:</b> base blends earnings power (normalised operating margin × revenue, no growth, at a ${pct(prof.discount_rate)} required return) with discounted free cash flow after stock pay. High-return businesses lean on the cash-flow model, low-return ones get no credit for growth. Bear and bull flex growth by 4 points; net current assets set the floor.</li></ul>`;
+  $("foot").textContent=`Sources: ${(R.sources||[]).join("; ")}. Estimates come from public filings and simple models; they can be wrong, and the verdicts are prompts to look closer, not instructions. ${(R.notes||[]).join(" ")}`;
+}
+
+function kv(k,v){return `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`}
+let aiCtl=null;
+function open(p,isOp){
+  if(!p)return;const v=p.valuation||{},m=p.metrics||{};
+  const fd=m.fscore_detail?Object.entries(m.fscore_detail).map(([k,ok])=>`<li>${ok==null?"n/a":ok?"yes":"no"}: ${esc(k.replace(/_/g," "))}</li>`).join(""):"";
+  const h=H[p.ticker];
+  $("dbox").innerHTML=`<p><button class="b" id="dX" style="float:right">Close</button></p><h2 id="dT">${esc(p.ticker)} <span class="sub" style="font:500 18px 'Red Hat Text'">${esc(p.name)}</span></h2>
+   <p>${isOp?'<span class="pill ADD">IDEA</span>':`<span class="pill ${esc(p.action)}">${esc(p.action)}</span>`} ${esc(p.industry||"")}</p>
+   ${(p.reasons||p.why||[]).map(r=>`<p>${esc(r)}</p>`).join("")}${(p.warnings||p.risks||[]).map(w=>`<p class="warn">${esc(w)}</p>`).join("")}
+   ${(p.research||[]).length?`<p><b>From Claude's news and filings check:</b></p><ul>${p.research.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}
+   <div class="grid2">${kv("Price",money(p.price))}${kv("Bear / base / bull",[v.bear,v.base,v.bull].map(money).join(" / "))}${kv("Price vs estimated value",pct(-(v.margin_of_safety??p.mos),1))}${kv("Upside / downside",pct(v.upside??p.upside,1)+" / "+pct(-(v.downside??p.downside)))}
+   ${kv("EV / operating profit",fx(m.ev_ebit))}${kv("Owner-earnings yield",pct(m.fcf_yield??p.oe_yield))}${kv("Return on capital",pct(m.roic??p.roic))}${kv("Price / earnings",fx(m.pe))}
+   ${kv("F-score (0-9)",m.fscore??p.fscore??"–")}${kv("Altman Z",fx(m.altman_z??p.altman_z))}${kv("Net debt / EBITDA",fx(m.net_debt_ebitda))}${kv("Market value",big(m.market_cap??p.market_cap))}
+   ${p.weight!=null?kv("Share of portfolio",pct(p.weight)):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}</div>
+   ${fd?`<details><summary>F-score checks</summary><ul>${fd}</ul></details>`:""}${(p.notes||[]).map(n=>`<p class="small">${esc(n)}</p>`).join("")}
+   ${h?.thesis?`<p><b>Why you own it:</b> ${esc(h.thesis)}</p>`:""}
+   <p><button class="b pri" id="ask">Ask Claude for a second opinion</button></p><div id="ai" aria-live="polite"></div>`;
+  $("dlg").style.display="block";$("dX").focus();
+  $("dX").onclick=close;$("ask").onclick=()=>ask(p);
+}
+function close(){$("dlg").style.display="none";aiCtl?.abort()}
+$("dlg").onclick=e=>{if(e.target.id==="dlg")close()};addEventListener("keydown",e=>{if(e.key==="Escape")close()});
+
+async function ask(p){
+  const box=$("ai");box.style.display="block";box.textContent="Thinking…";
+  const sample=window.claude?.use?await window.claude.use("sample").catch(()=>null):null;
+  if(!sample){box.textContent="Second opinions work when this page is open on claude.ai.";return}
+  aiCtl?.abort();aiCtl=new AbortController();
+  const data=JSON.stringify({ticker:p.ticker,name:p.name,industry:p.industry,price:p.price,verdict:p.action,reasons:p.reasons||p.why,warnings:p.warnings||p.risks,valuation:p.valuation,metrics:p.metrics,owner_note:H[p.ticker]?.thesis});
+  const prompt=`You are a sceptical value investor reviewing one stock for a private investor who accepts higher risk for higher return. Figures come from SEC filings and simple models (JSON below). In under 200 words of plain English, give: 1) the strongest bull case, 2) the strongest bear case, 3) two things to check in the next filing or news, 4) whether the model's verdict looks right and why. Use only the data given plus general knowledge of the business; say when you are unsure. No disclaimers.\n\n${data}`;
+  try{await sample(prompt,{signal:aiCtl.signal,modelTier:"default",onText:({text})=>{box.textContent=text}})}
+  catch(e){box.textContent=e?.code==="not_granted"?"Second opinions are switched off for this page.":e?.code==="rate_limited"?"Too many requests just now. Try again in a minute.":"Could not get a second opinion: "+(e?.message||"error")}
+}
+
+// holdings list, kept in the page's database so Claude can read it at review time
+function renderH(){
+  const list=Object.values(H).sort((a,b)=>a.ticker.localeCompare(b.ticker));
+  $("hrows").innerHTML=list.map(h=>`<tr><td><b>${esc(h.ticker)}</b></td><td class="n">${esc(h.shares)}</td><td class="n">${esc(num(h.cost)?money(h.cost):"–")}</td><td>${esc(h.thesis||"")}</td><td><button class="b" data-del="${esc(h.ticker)}" aria-label="Remove ${esc(h.ticker)}">Remove</button></td></tr>`).join("")
+    ||`<tr><td colspan="5" class="sub">${db?"No holdings saved yet.":"Your list saves here when this page is open on claude.ai."}</td></tr>`;
+  $("hrows").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>db&&db.doc("holdings/"+b.dataset.del).delete().catch(err));
+}
+const err=e=>{$("hmsg").textContent="Could not save: "+(e?.message||e)};
+const T=t=>String(t||"").trim().toUpperCase().replace(/[./ ]+/g,"-").replace(/[^A-Z0-9-]/g,"");
+async function save(t,shares,cost,thesis){
+  t=T(t);const s=parseFloat(String(shares).replace(/,/g,""));if(!t||!isFinite(s))return false;
+  if(!db){$("hmsg").textContent="Saving works when this page is open on claude.ai.";return false}
+  const c=parseFloat(String(cost??"").replace(/[$,]/g,""));
+  await db.doc("holdings/"+t).set({ticker:t,shares:s,cost:isFinite(c)?c:null,thesis:String(thesis||H[t]?.thesis||"").slice(0,500),updated:Date.now()});return true;
+}
+$("addf").onsubmit=async e=>{e.preventDefault();try{if(await save($("fT").value,$("fS").value,$("fC").value,$("fN").value)){$("addf").reset();$("hmsg").textContent="Saved. Ask Claude to run a new review."}}catch(x){err(x)}};
+$("imp").onclick=async()=>{let n=0;try{for(const line of $("paste").value.split(/\n/)){const [t,s,c]=line.split(/[,\t;]/);if(/^\s*(ticker|symbol)/i.test(line))continue;if(await save(t,s,c))n++}$("hmsg").textContent=`Added ${n} holdings.`;$("paste").value=""}catch(x){err(x)}};
+$("copy").onclick=async()=>{const csv="ticker,shares,cost,thesis\n"+Object.values(H).map(h=>[h.ticker,h.shares,h.cost??"",'"'+String(h.thesis||"").replace(/"/g,'""')+'"'].join(",")).join("\n");
+  try{await navigator.clipboard.writeText(csv);$("hmsg").textContent="Copied."}catch{$("hmsg").textContent="Copy was blocked by the browser."}};
+
+fetch("data/review.json",{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(j=>{R=j}).catch(()=>{R=EXAMPLE}).finally(render);
+renderH();
+(async()=>{const c=window.claude;if(!c?.use)return;db=await c.use("db").catch(()=>null);if(!db){renderH();return}
+  const t=setTimeout(()=>{$("hsub").textContent="Your saved holdings are taking a while to load."},10000);
+  db.collection("holdings").onSnapshot(s=>{clearTimeout(t);H={};s.docs.forEach(d=>{const v=d.data();if(v?.ticker)H[v.ticker]={...v}});renderH()},e=>{clearTimeout(t);err(e)});
+})();
+}
+</script>
+</body>
+</html>

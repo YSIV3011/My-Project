@@ -1,0 +1,156 @@
+"""Share prices. Providers are tried in order; the first that knows a ticker wins.
+
+- CsvPrices: a file you control (ticker,price[,date]); also how prices from the
+  Interactive Brokers connector are handed in.
+- TiingoPrices / FmpPrices: free-tier APIs. The key comes from TIINGO_API_KEY / FMP_API_KEY,
+  or, in a Claude cloud session where the key was saved as a network secret, the proxy adds it.
+"""
+from __future__ import annotations
+
+import csv
+import os
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Callable, Iterable, Protocol
+
+import requests
+
+from .portfolio import norm_ticker
+
+Get = Callable[[str, dict], "requests.Response"]
+
+
+@dataclass
+class Quote:
+    price: float
+    date: str
+    source: str
+
+
+class Provider(Protocol):
+    name: str
+
+    def quotes(self, tickers: Iterable[str]) -> dict[str, Quote]: ...
+
+
+def _default_get(url: str, headers: dict) -> requests.Response:
+    return requests.get(url, headers=headers, timeout=30)
+
+
+def tiingo_symbol(t: str) -> str:
+    return norm_ticker(t).lower()
+
+
+class CsvPrices:
+    name = "file"
+
+    def __init__(self, path: str | Path):
+        self.rows: dict[str, Quote] = {}
+        with open(path, newline="") as fh:
+            for row in csv.DictReader(fh):
+                row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+                t = norm_ticker(row.get("ticker") or row.get("symbol") or "")
+                if t and row.get("price"):
+                    self.rows[t] = Quote(float(row["price"].replace(",", "").replace("$", "")),
+                                         row.get("date") or date.today().isoformat(), self.name)
+
+    def quotes(self, tickers):
+        return {t: self.rows[t] for t in tickers if t in self.rows}
+
+
+class TiingoPrices:
+    name = "tiingo"
+    base = "https://api.tiingo.com"
+
+    def __init__(self, key: str | None = None, get: Get | None = None):
+        self.key = key or os.environ.get("TIINGO_API_KEY")
+        self.get = get or _default_get
+
+    def _headers(self) -> dict:
+        h = {"Content-Type": "application/json"}
+        if self.key:
+            h["Authorization"] = f"Token {self.key}"
+        return h
+
+    def bulk(self) -> dict[str, Quote]:
+        """Latest IEX price for every ticker in one request."""
+        r = self.get(f"{self.base}/iex/", self._headers())
+        if r.status_code != 200:
+            return {}
+        out = {}
+        for row in r.json():
+            px = row.get("tngoLast") or row.get("last") or row.get("prevClose")
+            if px:
+                out[norm_ticker(str(row["ticker"]))] = Quote(
+                    float(px), str(row.get("timestamp", ""))[:10], self.name)
+        return out
+
+    def quotes(self, tickers):
+        out = {}
+        for t in tickers:
+            r = self.get(f"{self.base}/tiingo/daily/{tiingo_symbol(t)}/prices", self._headers())
+            if r.status_code == 200 and (rows := r.json()):
+                row = rows[-1]
+                px = row.get("adjClose") if row.get("close") is None else row["close"]
+                if px:
+                    out[t] = Quote(float(px), str(row.get("date", ""))[:10], self.name)
+        return out
+
+
+class FmpPrices:
+    name = "fmp"
+    base = "https://financialmodelingprep.com/stable"
+
+    def __init__(self, key: str | None = None, get: Get | None = None):
+        self.key = key or os.environ.get("FMP_API_KEY")
+        self.get = get or _default_get
+
+    def quotes(self, tickers):
+        out = {}
+        headers = {"apikey": self.key} if self.key else {}
+        for t in tickers:
+            r = self.get(f"{self.base}/quote?symbol={norm_ticker(t)}", headers)
+            if r.status_code == 200 and (rows := r.json()):
+                row = rows[0]
+                if row.get("price"):
+                    out[t] = Quote(float(row["price"]), date.today().isoformat(), self.name)
+        return out
+
+
+class Chain:
+    name = "chain"
+
+    def __init__(self, providers: list):
+        self.providers = providers
+
+    def quotes(self, tickers):
+        want, out = [norm_ticker(t) for t in tickers], {}
+        for p in self.providers:
+            missing = [t for t in want if t not in out]
+            if not missing:
+                break
+            try:
+                out.update(p.quotes(missing))
+            except requests.RequestException:
+                continue
+        return out
+
+    def bulk(self) -> dict[str, Quote]:
+        for p in self.providers:
+            if hasattr(p, "bulk"):
+                try:
+                    if got := p.bulk():
+                        return got
+                except requests.RequestException:
+                    continue
+        return {}
+
+
+def default_chain(price_file: str | Path | None = None, sources: Iterable[str] = ("tiingo", "fmp")) -> Chain:
+    providers: list = []
+    if price_file and Path(price_file).exists():
+        providers.append(CsvPrices(price_file))
+    for s in sources:
+        providers.append({"tiingo": TiingoPrices, "fmp": FmpPrices}[s]())
+    return Chain(providers)

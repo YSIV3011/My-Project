@@ -1,0 +1,82 @@
+"""Glue between the claude.ai app and the engine.
+
+  python -m valuehunter.sync holdings <db_list output file> [--out portfolio/holdings.csv]
+      Turn the app's saved holdings (collection "holdings") into the engine's CSV.
+  python -m valuehunter.sync annotate out/review.json notes.json
+      Add Claude's research notes ({"TICKER": ["note", ...]}) to a review before publishing.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import shutil
+from datetime import date
+from pathlib import Path
+
+
+def read_docs(path: str | Path) -> list[dict]:
+    """Accepts JSON lines or a JSON array; each item is a document or {"id", "data", ...}."""
+    text = Path(path).read_text().strip()
+    items = json.loads(text) if text.startswith("[") else [json.loads(l) for l in text.splitlines() if l.strip().startswith("{")]
+    out = []
+    for it in items:
+        doc = it.get("data", it) if isinstance(it, dict) else None
+        if isinstance(doc, dict) and doc.get("ticker"):
+            out.append(doc)
+    return out
+
+
+def write_holdings(docs: list[dict], out: str | Path) -> int:
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["ticker", "shares", "cost", "thesis"])
+        for d in sorted(docs, key=lambda d: d["ticker"]):
+            w.writerow([d["ticker"], d.get("shares", ""), "" if d.get("cost") is None else d["cost"], d.get("thesis", "")])
+    return len(docs)
+
+
+def annotate(review_path: str | Path, notes_path: str | Path) -> int:
+    review = json.loads(Path(review_path).read_text())
+    notes = {k.upper(): v for k, v in json.loads(Path(notes_path).read_text()).items()}
+    n = 0
+    for item in (review.get("portfolio") or {}).get("positions", []) + (review.get("opportunities") or []):
+        for note in notes.get(item["ticker"], []):
+            item.setdefault("research", []).append(note)
+            n += 1
+    Path(review_path).write_text(json.dumps(review, indent=1, default=str))
+    return n
+
+
+def archive(review_path: str | Path, history_dir: str | Path = "out/history") -> Path:
+    dst = Path(history_dir) / f"review-{date.today().isoformat()}.json"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(review_path, dst)
+    return dst
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="valuehunter.sync")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    h = sub.add_parser("holdings")
+    h.add_argument("docs")
+    h.add_argument("--out", default="portfolio/holdings.csv")
+    a = sub.add_parser("annotate")
+    a.add_argument("review")
+    a.add_argument("notes")
+    r = sub.add_parser("archive")
+    r.add_argument("review", nargs="?", default="out/review.json")
+    args = ap.parse_args(argv)
+    if args.cmd == "holdings":
+        print(f"wrote {write_holdings(read_docs(args.docs), args.out)} holdings to {args.out}")
+    elif args.cmd == "annotate":
+        print(f"added {annotate(args.review, args.notes)} notes")
+    else:
+        print(f"saved {archive(args.review)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,181 @@
+"""Point-in-time figures and ratios for one company at one price, plus Piotroski F-score and Altman Z."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+from .facts import Fundamentals
+
+TAX = 0.21
+
+
+def _div(a, b):
+    if a is None or b is None or b == 0:
+        return None
+    return a / b
+
+
+def _sub(a, b):
+    return None if a is None or b is None else a - b
+
+
+@dataclass
+class Snapshot:
+    price: float
+    shares: float | None
+    market_cap: float | None
+    cash: float
+    debt: float
+    ev: float | None
+    revenue: float | None
+    gross_profit: float | None
+    ebit: float | None
+    net_income: float | None
+    ocf: float | None
+    capex: float | None
+    fcf: float | None
+    sbc: float
+    owner_earnings: float | None
+    d_and_a: float | None
+    interest_expense: float | None
+    equity: float | None
+    tangible_equity: float | None
+    current_assets: float | None
+    current_liabilities: float | None
+    total_assets: float | None
+    total_liabilities: float | None
+    retained_earnings: float | None
+    ncav: float | None
+    period_end: str | None
+    balance_date: str | None
+    # ratios
+    ev_ebit: float | None = None
+    fcf_yield: float | None = None
+    earnings_yield: float | None = None
+    pe: float | None = None
+    pb: float | None = None
+    ptb: float | None = None
+    roic: float | None = None
+    op_margin: float | None = None
+    interest_coverage: float | None = None
+    net_debt_ebitda: float | None = None
+    current_ratio: float | None = None
+    debt_to_equity: float | None = None
+    fscore: int | None = None
+    fscore_detail: dict | None = None
+    altman_z: float | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def snapshot(f: Fundamentals, price: float) -> Snapshot:
+    shares = f.shares()
+    mcap = price * shares if shares else None
+    cash = (f.at_balance("cash") or 0.0) + (f.at_balance("short_investments") or 0.0)
+    debt = f.total_debt()
+    ocf, capex, sbc = f.ttm("ocf"), f.ttm("capex"), f.ttm("sbc") or 0.0
+    fcf = None if ocf is None else ocf - (capex or 0.0)
+    equity = f.at_balance("equity")
+    ta = f.at_balance("total_assets")
+    tl = f.at_balance("total_liabilities")
+    if tl is None and ta is not None:
+        eq_all = f.at_balance("equity_incl_nci")
+        tl = _sub(ta, eq_all)
+    ca = f.at_balance("current_assets")
+    tangible = None if equity is None else equity - (f.at_balance("goodwill") or 0.0) - (f.at_balance("intangibles") or 0.0)
+    s = Snapshot(
+        price=price, shares=shares, market_cap=mcap, cash=cash, debt=debt,
+        ev=None if mcap is None else mcap + debt - cash,
+        revenue=f.ttm("revenue"), gross_profit=f.ttm("gross_profit"), ebit=f.ttm("operating_income"),
+        net_income=f.ttm("net_income"), ocf=ocf, capex=capex, fcf=fcf, sbc=sbc,
+        owner_earnings=None if fcf is None else fcf - sbc,
+        d_and_a=f.ttm("d_and_a"), interest_expense=f.ttm("interest_expense"),
+        equity=equity, tangible_equity=tangible, current_assets=ca,
+        current_liabilities=f.at_balance("current_liabilities"), total_assets=ta, total_liabilities=tl,
+        retained_earnings=f.at_balance("retained_earnings"), ncav=_sub(ca, tl),
+        period_end=f.ttm_end("revenue") or f.ttm_end("operating_income"), balance_date=f.balance_date(),
+    )
+    s.ev_ebit = _div(s.ev, s.ebit) if (s.ebit or 0) > 0 else None
+    s.fcf_yield = _div(s.owner_earnings, mcap)
+    s.earnings_yield = _div(s.ebit, s.ev) if (s.ev or 0) > 0 else None
+    s.pe = _div(mcap, s.net_income) if (s.net_income or 0) > 0 else None
+    s.pb = _div(mcap, equity) if (equity or 0) > 0 else None
+    s.ptb = _div(mcap, tangible) if (tangible or 0) > 0 else None
+    invested = None if equity is None else equity + debt - cash
+    s.roic = _div(None if s.ebit is None else s.ebit * (1 - TAX), invested) if (invested or 0) > 0 else None
+    s.op_margin = _div(s.ebit, s.revenue) if (s.revenue or 0) > 0 else None
+    s.interest_coverage = _div(s.ebit, s.interest_expense) if (s.interest_expense or 0) > 0 else None
+    ebitda = None if s.ebit is None else s.ebit + (s.d_and_a or 0.0)
+    s.net_debt_ebitda = _div(debt - cash, ebitda) if (ebitda or 0) > 0 else None
+    s.current_ratio = _div(ca, s.current_liabilities)
+    s.debt_to_equity = _div(debt, equity) if (equity or 0) > 0 else None
+    s.fscore, s.fscore_detail = piotroski(f)
+    s.altman_z = altman_z(s)
+    return s
+
+
+def altman_z(s: Snapshot) -> float | None:
+    """Original Altman Z: < 1.81 distress, 1.81-2.99 grey zone, > 2.99 safe."""
+    ta = s.total_assets
+    need = (ta, s.current_assets, s.current_liabilities, s.retained_earnings, s.ebit,
+            s.market_cap, s.total_liabilities, s.revenue)
+    if any(v is None for v in need) or not ta or ta <= 0 or not s.total_liabilities:
+        return None
+    return (1.2 * (s.current_assets - s.current_liabilities) / ta + 1.4 * s.retained_earnings / ta
+            + 3.3 * s.ebit / ta + 0.6 * s.market_cap / s.total_liabilities + 1.0 * s.revenue / ta)
+
+
+def piotroski(f: Fundamentals) -> tuple[int | None, dict]:
+    """Piotroski F-score from the two latest fiscal years, scaled to 9 when a test lacks data."""
+    rev = f.annual("revenue")
+    ends = [e for e, _ in (f.annual("net_income") or rev)]
+    if len(ends) < 2:
+        return None, {}
+    y1, y0 = ends[-1], ends[-2]
+
+    def ann(key, end):
+        return dict(f.annual(key)).get(end)
+
+    def bal(key, end):
+        return f.instant_at(key, end)
+
+    def debt_at(end):
+        total = bal("debt_total", end)
+        if total is None:
+            total = (bal("debt_noncurrent", end) or 0.0) + (bal("debt_current", end) or 0.0)
+        return total
+
+    ni1, ni0 = ann("net_income", y1), ann("net_income", y0)
+    ta1, ta0 = bal("total_assets", y1), bal("total_assets", y0)
+    cfo1 = ann("ocf", y1)
+    roa1, roa0 = _div(ni1, ta1), _div(ni0, ta0)
+    lev1, lev0 = _div(debt_at(y1), ta1), _div(debt_at(y0), ta0)
+    cr1 = _div(bal("current_assets", y1), bal("current_liabilities", y1))
+    cr0 = _div(bal("current_assets", y0), bal("current_liabilities", y0))
+    sh1, sh0 = ann("diluted_shares_avg", y1), ann("diluted_shares_avg", y0)
+    if sh1 is None or sh0 is None:
+        sh1, sh0 = bal("shares_outstanding", y1), bal("shares_outstanding", y0)
+    r1, r0 = ann("revenue", y1), ann("revenue", y0)
+    gm1, gm0 = _div(ann("gross_profit", y1), r1), _div(ann("gross_profit", y0), r0)
+    at1, at0 = _div(r1, ta1), _div(r0, ta0)
+
+    def test(a, b, op):
+        if a is None or b is None:
+            return None
+        return op(a, b)
+
+    detail = {
+        "positive_roa": None if roa1 is None else roa1 > 0,
+        "positive_cash_flow": None if cfo1 is None else cfo1 > 0,
+        "roa_improving": test(roa1, roa0, lambda a, b: a > b),
+        "cash_flow_above_profit": test(cfo1, ni1, lambda a, b: a > b),
+        "leverage_falling": test(lev1, lev0, lambda a, b: a < b or (a == 0 and b == 0)),
+        "liquidity_improving": test(cr1, cr0, lambda a, b: a > b),
+        "no_dilution": test(sh1, sh0, lambda a, b: a <= b * 1.005),
+        "margin_improving": test(gm1, gm0, lambda a, b: a > b),
+        "turnover_improving": test(at1, at0, lambda a, b: a > b),
+    }
+    known = [v for v in detail.values() if v is not None]
+    if len(known) < 7:
+        return None, detail
+    return round(sum(known) * 9 / len(known)), detail
