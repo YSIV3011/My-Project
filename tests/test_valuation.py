@@ -83,7 +83,7 @@ def test_owner_earnings_blend_cash_and_earnings_views(company):
     s = snapshot(f, price=10.0)
     v = value(f, s, P)
     cash_view = (110 - 10 + 20 - 30 - 10) / 2          # 2024 and 2025 owner earnings
-    earn_view = 150 * (1 - P.tax_rate) - (30 - 25) - 10  # NOPAT - growth capex - stock pay
+    earn_view = 150 * (1 - P.tax_rate) - (30 - 25)  # NOPAT - growth capex (operating profit is already after stock pay)
     from valuehunter.valuation import owner_earnings
     assert owner_earnings(f, s, P) == pytest.approx((cash_view + earn_view) / 2)
 

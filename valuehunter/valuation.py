@@ -119,7 +119,8 @@ def _margins(f: Fundamentals) -> list[float]:
 def owner_earnings(f: Fundamentals, s: Snapshot, p: Profile) -> float | None:
     """Average of two views, so a one-off in either cash flow or reported profit is diluted:
     cash view = operating cash flow - capex - stock pay (recent years);
-    earnings view = normalised after-tax operating profit - capex above depreciation - stock pay."""
+    earnings view = normalised after-tax operating profit - capex above depreciation. Operating profit
+    already counts stock pay as a cost, so it is not taken off a second time."""
     hist = _owner_earnings_history(f, s)
     cash_view = mean(hist) if hist else None
     margins = _margins(f)
@@ -128,7 +129,7 @@ def owner_earnings(f: Fundamentals, s: Snapshot, p: Profile) -> float | None:
     if ebit is not None:
         nopat = ebit * (1 - p.tax_rate) if ebit > 0 else ebit
         growth_capex = max((s.capex or 0.0) - (s.d_and_a or 0.0), 0.0)
-        earn_view = nopat - growth_capex - (s.sbc or 0.0)
+        earn_view = nopat - growth_capex
     views = [x for x in (cash_view, earn_view) if x is not None]
     return mean(views) if views else None
 

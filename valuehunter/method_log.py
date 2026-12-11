@@ -38,4 +38,14 @@ METHOD_LOG = [
      "change": "Scorecard compares our top 5 picks with the Magic Formula's top 5",
      "why": "A simple published rule is the fair benchmark: if it keeps beating our picks, our method needs work.",
      "source": "Greenblatt, The Little Book That Beats the Market (2005)"},
+    {"date": "2026-12-11",
+     "change": "Stock pay no longer subtracted twice in the earnings view of owner earnings",
+     "why": "Operating profit already counts stock pay as a cost; taking it off again undervalued companies "
+            "that pay staff in shares (an independent method review found it).",
+     "source": "US GAAP ASC 718 (stock pay is expensed in operating profit)"},
+    {"date": "2026-12-11",
+     "change": "Track record keeps every round trip: an idea dropped and flagged again keeps its earlier result",
+     "why": "Overwriting the first stint erased losses and made the method look better than it was.",
+     "source": "Standard performance-record practice (CFA Institute GIPS: no cherry-picking of periods)"},
 ]
+
