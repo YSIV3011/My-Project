@@ -72,17 +72,34 @@ def discount_hold(item: dict) -> str | None:
             f"waiting for a lower price")
 
 
+def position_cap(item: dict, p: Profile) -> float:
+    """The largest weight for one stock: smaller companies get a lower cap."""
+    mcap = _g(item, "market_cap")
+    return min(p.max_position, p.small_cap_position) if mcap and mcap < p.small_cap else p.max_position
+
+
+def stress_downside(item: dict, p: Profile) -> float:
+    """How far the stock could realistically fall in a bad year: the worst of the model's bad case,
+    1.5x its usual yearly price swing, and 35% for a company under $2B; never more than 80%."""
+    model = _g(item, "downside") or 0.0
+    vol = ((item.get("signals") or {}).get("trend") or {}).get("volatility")
+    mcap = _g(item, "market_cap")
+    floor = p.small_cap_floor if mcap and mcap < p.small_cap else 0.0
+    return min(p.stress_cap, max(model, p.stress_vol_mult * (vol or 0.0), floor))
+
+
 def suggested_weight(item: dict, p: Profile) -> float:
-    """Full size is the largest weight whose bear case costs at most position_risk of the portfolio,
-    capped at max_position, then scaled by conviction. Rounded to half a percent."""
+    """Full size is the largest weight whose stress loss costs at most position_risk of the portfolio,
+    capped at the position cap, then scaled by conviction. Rounded to half a percent."""
     v = item.get("valuation") or {}
     eu, down = v.get("expected_upside"), v.get("downside")
     if v.get("base") is None or eu is None or eu <= 0 or item.get("research_verdict") == "set_aside":
         return 0.0
-    full = p.max_position if not down or down <= 0.02 else min(p.max_position, p.position_risk / down)
+    cap, stress = position_cap(item, p), stress_downside(item, p)
+    full = cap if stress <= 0.02 else min(cap, p.position_risk / stress)
     if down is not None and down > p.max_loss:
         full = min(full, p.small_position)
-    return min(p.max_position, round(full * conviction(item)[0] * 200) / 200)
+    return min(cap, round(full * conviction(item)[0] * 200) / 200)
 
 
 def target_weight(pos: dict, p: Profile) -> float:
@@ -93,20 +110,20 @@ def target_weight(pos: dict, p: Profile) -> float:
         return 0.0
     if act == "TRIM":
         if price and base and price > base:
-            return round(min(w / 2, p.max_position) * 200) / 200
+            return round(min(w / 2, position_cap(pos, p)) * 200) / 200
         if down is not None and down > p.max_loss:
             return min(w, p.small_position)
-        return min(w, p.max_position)
+        return min(w, position_cap(pos, p))
     if act == "ADD":
-        return max(w, min(suggested_weight(pos, p), p.max_position))
+        return max(w, min(suggested_weight(pos, p), position_cap(pos, p)))
     if act == "HOLD":
-        return min(w, p.max_position)
+        return min(w, position_cap(pos, p))
     return w
 
 
 def _summary(rows: list[tuple[float, dict]], cash_w: float, p: Profile) -> dict:
     """Weighted base-case yearly return (no re-rating), upside to estimated value and bear-case loss."""
-    ret = up = loss = 0.0
+    ret = up = loss = model = 0.0
     covered = 0.0
     for w, it in rows:
         v = it.get("valuation") or {}
@@ -115,10 +132,12 @@ def _summary(rows: list[tuple[float, dict]], cash_w: float, p: Profile) -> dict:
         covered += w
         ret += w * (v.get("implied_return") if v.get("implied_return") is not None else p.discount_rate)
         up += w * (v.get("upside") or 0.0)
-        loss += w * (v.get("downside") or 0.0)
+        loss += w * stress_downside(it, p)
+        model += w * (v.get("downside") or 0.0)
     ret += cash_w * p.cash_yield
     biggest = max([w for w, _ in rows] or [0.0])
     return {"expected_return": round(ret, 4), "upside": round(up, 4), "bear_case_loss": round(loss, 4),
+            "model_loss": round(model, 4),
             "largest_position": round(biggest, 4), "cash": round(cash_w, 4), "valued_share": round(covered, 4)}
 
 
@@ -208,6 +227,7 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         after.append((take, o))
         free -= take
         new += 1
+    free += _within_stress_limit(moves, after, held_back, p)
     for m in moves:
         it = next((x for _, x in before + after if x["ticker"] == m["ticker"]), {})
         m["amount"] = round((m["to"] - m["from"]) * total, 2)
@@ -220,9 +240,43 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
             "note": _note(total, positions, p)}
 
 
+def _within_stress_limit(moves: list[dict], after: list, held_back: list[dict], p: Profile) -> float:
+    """If the new buys would push the portfolio's stress loss past the owner's limit, shrink them
+    (in place) until it fits; buys left too small are dropped. Returns the weight freed."""
+    buys = {m["ticker"]: m for m in moves if m["move"] == "buy"}
+    loss_buy = sum(w * stress_downside(it, p) for w, it in after if it["ticker"] in buys)
+    loss_rest = sum(w * stress_downside(it, p) for w, it in after
+                    if it["ticker"] not in buys and it.get("action") != "REVIEW"
+                    and (it.get("valuation") or {}).get("base") is not None)
+    if not buys or loss_rest + loss_buy <= p.max_loss + 1e-9:
+        return 0.0
+    factor = max(0.0, (p.max_loss - loss_rest) / loss_buy)
+    freed = 0.0
+    for i, (w, it) in enumerate(after):
+        m = buys.get(it["ticker"])
+        if not m:
+            continue
+        new = int(w * factor * 200) / 200
+        if new < p.min_position:
+            new = 0.0
+            moves.remove(m)
+            held_back.append({"ticker": it["ticker"], "reason": f"Buying it would push the portfolio's stress loss "
+                              f"past your {p.max_loss:.0%} limit"})
+        else:
+            m["to"] = new
+            m["why"] = (m.get("why") or "") + f" (sized down to keep the portfolio's stress loss within {p.max_loss:.0%})"
+        freed += w - new
+        after[i] = (new, it)
+    return freed
+
+
 def _note(total: float, positions: list[dict], p: Profile) -> str:
     parts = ["Suggestions sized to your limits, not orders. Check each one, and consider making big changes "
-             "in stages over a few weeks rather than all at once."]
+             "in stages over a few weeks rather than all at once.",
+             f"Loss figures are stress losses: for each stock the worst of its model's bad case, "
+             f"{p.stress_vol_mult:g}x its usual yearly price swing, and {p.small_cap_floor:.0%} for companies under "
+             f"${p.small_cap / 1e9:g}B, kept within your {p.max_loss:.0%} limit for the whole portfolio. "
+             f"Companies under ${p.small_cap / 1e9:g}B are held at no more than {p.small_cap_position:.0%} each."]
     parts.append("Mind taxes on sales." if p.taxed_on_gains else
                  "Selling at a gain carries no US tax for a non-US investor, so switching costs only the trading fees.")
     if p.dividend_withholding:

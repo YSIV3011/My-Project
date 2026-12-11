@@ -107,3 +107,41 @@ def test_review_holdings_stay_out_of_the_plan_totals_and_cash_is_never_invented(
     plan = make_plan(pf, [], P)
     assert plan["before"]["bear_case_loss"] == 0
     assert plan["after"]["cash"] == pytest.approx(0.01)
+
+
+def test_stress_downside_is_the_worst_of_model_volatility_and_small_company_floor():
+    from valuehunter.plan import stress_downside
+    small = item(bear=9, market_cap=1e9, signals={"trend": {"volatility": 0.30}})
+    assert stress_downside(small, P) == pytest.approx(0.45)                # 1.5 x 30% volatility
+    calm_small = item(bear=9, market_cap=1e9)
+    assert stress_downside(calm_small, P) == pytest.approx(0.35)          # small-company floor
+    big = item(bear=9, market_cap=50e9)
+    assert stress_downside(big, P) == pytest.approx(0.10)                 # the model's own bad case
+    wild = item(bear=9, market_cap=1e9, signals={"trend": {"volatility": 0.90}})
+    assert stress_downside(wild, P) == pytest.approx(0.80)                # capped
+
+
+def test_size_uses_stress_and_small_companies_are_capped_at_12pct():
+    small = item(bear=14, market_cap=1e9, research_verdict="ok")         # model sees no downside at all
+    assert suggested_weight(small, P) <= 0.12
+    big = item(bear=14, market_cap=50e9, research_verdict="ok")
+    assert suggested_weight(big, P) == pytest.approx(P.max_position)
+
+
+def test_plan_keeps_the_portfolio_stress_loss_within_the_limit():
+    ideas = [item(ticker=f"I{i}", bear=14, market_cap=5e8, research_verdict="ok", sector=f"S{i}",
+                  signals={"trend": {"volatility": 0.5}}) for i in range(8)]
+    pf = {"total_value": 1000, "cash_weight": 1.0, "positions": []}
+    plan = make_plan(pf, ideas, P)
+    assert plan["after"]["bear_case_loss"] <= P.max_loss + 1e-9
+    assert plan["after"]["model_loss"] <= plan["after"]["bear_case_loss"]
+
+
+def test_small_company_held_above_12pct_is_trimmed():
+    from valuehunter.verdict import judge
+    from types import SimpleNamespace as NS
+    s = NS(price=10.0, fscore=6, altman_z=3.5, altman_model="Z", net_debt_ebitda=1.0, owner_earnings=100.0,
+           fcf_yield=0.08, roic=0.15, market_cap=1e9)
+    v = NS(method="earnings", base=14.0, bear=8.0, bull=18.0, margin_of_safety=0.29, upside=0.4, downside=0.2,
+           reward_risk=2.0, notes=[])
+    assert judge(s, v, 0.15, P).action == "TRIM"

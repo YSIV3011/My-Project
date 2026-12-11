@@ -30,9 +30,15 @@ class Profile:
     max_position: float = 0.20
     max_sector: float = 0.40          # at most this share of the portfolio in one broad sector
     # plan: sizing and moves
-    position_risk: float = 0.06       # a position's bear-case loss may cost at most this share of the portfolio
+    position_risk: float = 0.06       # a position's stress loss may cost at most this share of the portfolio
     min_position: float = 0.03        # don't suggest buys smaller than this
-    max_new_positions: int = 5
+    max_new_positions: int = 8        # room to spread across 10+ holdings
+    # stress: how far a stock can really fall, not just the model's bad case
+    stress_vol_mult: float = 1.5      # a bad year is about 1.5x the stock's usual yearly price swing
+    small_cap: float = 2e9            # companies below this market value ...
+    small_cap_floor: float = 0.35     # ... can fall at least this far (small value fell 40-55% in 2008-09)
+    small_cap_position: float = 0.12  # ... and are held at no more than this
+    stress_cap: float = 0.80
     cash_reserve: float = 0.02
     cash_yield: float = 0.04
     # the owner's tax position: a non-US investor whose country has no income tax treaty with the US

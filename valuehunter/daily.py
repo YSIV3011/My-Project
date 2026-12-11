@@ -304,6 +304,8 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
     rerank(review)
     review["changes"] = changes(review, history, today)
     review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p)
+    if review["plan"]:   # the headline loss is the realistic stress loss, not just the models' bad cases
+        review["portfolio"]["bear_case_loss"] = review["plan"]["before"]["bear_case_loss"]
     explain_all(review, p)
     record(history, review, today)
     track_books(history, review, today)

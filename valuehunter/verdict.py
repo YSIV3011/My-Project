@@ -122,8 +122,11 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
                                 f"({_money(v.base)})."], warnings)
 
     # 3. trim
-    if weight > p.max_position:
-        return Verdict("TRIM", [f"Position is {weight:.0%} of the portfolio (limit {p.max_position:.0%}): "
+    mcap = getattr(s, "market_cap", None)
+    cap = min(p.max_position, p.small_cap_position) if mcap and mcap < p.small_cap else p.max_position
+    if weight > cap:
+        small = " for a company this size" if cap < p.max_position else ""
+        return Verdict("TRIM", [f"Position is {weight:.0%} of the portfolio (limit {cap:.0%}{small}): "
                                 "one bad surprise would hurt too much."], warnings)
     if price > v.base:
         return Verdict("TRIM", [f"Trading at about fair value ({_pct(price / v.base - 1)} vs the estimated value "
