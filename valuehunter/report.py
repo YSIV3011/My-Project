@@ -125,6 +125,7 @@ def build(portfolio: dict | None, screen: dict | None, p: Profile, sources: list
         "profile": prof,
         "portfolio": portfolio,
         "opportunities": None if screen is None else screen["opportunities"],
+        "magic_formula": None if screen is None else screen.get("magic_formula"),
         "screen_stats": None if screen is None else {k: screen[k] for k in ("universe", "priced", "stage1")},
         "sources": sources,
         "notes": notes,

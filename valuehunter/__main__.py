@@ -142,6 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         portfolio = report.review_holdings(holdings, cash, quotes, sec, p)
 
     scr = None
+    bulk = None
     if a.cmd == "screen" or getattr(a, "screen", False):
         bulk = chain.bulk()
         if not bulk:
@@ -159,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         SOURCES.append("SEC EDGAR filings and Form 4 insider trades (www.sec.gov)")
         SOURCES.append("Finnhub earnings calendar (finnhub.io)")
     if getattr(a, "state", None):
-        finalize(out, a.state, p)
+        finalize(out, a.state, p, prices={t: q.price for t, q in (bulk or {}).items()})
     _write(a.out, out)
     print(report.text_summary(out))
     for n in notes:

@@ -35,8 +35,13 @@ INSTANT = {
     "debt_current": ["LongTermDebtCurrent"],
     "equity": ["StockholdersEquity"],
     "current_assets": ["AssetsCurrent"],
+    "current_liabilities": ["LiabilitiesCurrent"],
+    "ppe_net": ["PropertyPlantAndEquipmentNet"],
     "liabilities": ["Liabilities"],
 }
+
+MAGIC_MIN_MCAP = 50e6     # Greenblatt's smallest company
+MAGIC_KEEP = 30
 
 
 def periods(today: date) -> tuple[int, list[str]]:
@@ -117,6 +122,36 @@ def stage1(rows: list[dict], prices: dict[str, Quote], p: Profile, include_otc: 
             out.append(c)
     out.sort(key=lambda c: c["cheapness"], reverse=True)
     return out
+
+
+def magic_formula(rows: list[dict], prices: dict[str, Quote], top: int = MAGIC_KEEP) -> list[dict]:
+    """Greenblatt's Magic Formula across every listed company over $50M: rank by earnings yield
+    (operating profit / enterprise value) and by return on capital (operating profit / (net working
+    capital + net fixed assets)), and add the ranks. Banks and insurers don't report current assets and
+    liabilities, so they drop out, as Greenblatt excludes them. Best first, with "ey" and "roc"."""
+    cands = []
+    for r in rows:
+        q = prices.get(r["ticker"])
+        if r.get("exchange") not in LISTED or not q or not r.get("shares"):
+            continue
+        ebit, ca, cl = r.get("ebit"), r.get("current_assets"), r.get("current_liabilities")
+        if not ebit or ebit <= 0 or ca is None or cl is None:
+            continue
+        mcap = q.price * r["shares"]
+        if mcap < MAGIC_MIN_MCAP:
+            continue
+        cash = r.get("cash") or 0.0
+        ev = mcap + (r.get("debt") or 0.0) - cash
+        capital = max(ca - cash - cl, 0.0) + (r.get("ppe_net") or 0.0)
+        if ev <= 0 or capital <= 0:
+            continue
+        cands.append({"ticker": r["ticker"], "name": r.get("name", ""), "price": q.price, "market_cap": mcap,
+                      "ey": ebit / ev, "roc": ebit / capital})
+    for key in ("ey", "roc"):
+        for i, c in enumerate(sorted(cands, key=lambda c: c[key], reverse=True)):
+            c[f"{key}_rank"] = i + 1
+    cands.sort(key=lambda c: (c["ey_rank"] + c["roc_rank"], c["ey_rank"]))
+    return cands[:top]
 
 
 def _clamp(x: float) -> float:
@@ -233,4 +268,5 @@ def run(sec: SecClient, prices: dict[str, Quote], p: Profile, shortlist: int = 6
 
     picks = stage2(s1[:shortlist], p, lambda cik: extract(sec.companyfacts(cik)), sic_for)
     log(f"stage 2: {len(picks)} pass the full valuation")
-    return {"universe": len(rows), "priced": len(prices), "stage1": len(s1), "opportunities": picks[:top]}
+    return {"universe": len(rows), "priced": len(prices), "stage1": len(s1), "opportunities": picks[:top],
+            "magic_formula": magic_formula(rows, prices)}

@@ -97,3 +97,19 @@ def test_stage2_skips_a_company_whose_data_breaks_or_is_untrustworthy(company):
 
     out = stage2([bad, odd, cand], P, facts_for=facts_for, sic_for=lambda cik: (3577, "Computers"))
     assert [o["ticker"] for o in out] == ["OK"]
+
+
+def test_magic_formula_ranks_the_whole_market_on_greenblatts_definitions():
+    from valuehunter.screen import magic_formula
+    rows = [row(ticker="BEST", cik=1, ebit=100e6, current_liabilities=50e6, ppe_net=100e6),
+            row(ticker="MID", cik=2, ebit=60e6, current_liabilities=50e6, ppe_net=300e6),
+            row(ticker="BANK", cik=3, current_assets=None, current_liabilities=None, ppe_net=10e6),
+            row(ticker="TINY", cik=4, shares=1e6, current_liabilities=50e6, ppe_net=100e6),
+            row(ticker="OTCX", cik=5, exchange="OTC", current_liabilities=50e6, ppe_net=100e6)]
+    prices = {t: q(4.0) for t in ("BEST", "MID", "BANK", "TINY", "OTCX")}
+    out = magic_formula(rows, prices)
+    assert [x["ticker"] for x in out] == ["BEST", "MID"]
+    best = out[0]
+    # return on capital: EBIT / (current assets - cash - current liabilities + net fixed assets)
+    assert best["roc"] == pytest.approx(100e6 / (200e6 - 50e6 - 50e6 + 100e6))
+    assert best["ey"] == pytest.approx(100e6 / (400e6 + 20e6 - 50e6))

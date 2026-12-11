@@ -225,41 +225,60 @@ def record(history: dict, review: dict, today: str) -> dict:
 
 
 BOOK_SIZE = 5
+HOLD_DAYS = 365           # each book pick is held a year, as Greenblatt's method does
 
 
-def _book_update(book: dict, picks: dict[str, float], spy, today: str) -> None:
-    for t, price in picks.items():
+def _book_update(book: dict, buys: dict[str, float], seen: dict[str, float], spy, today: str) -> None:
+    """Price every pick still held (from `seen`, today's prices), sell those held a year, then buy `buys`."""
+    for t, rec in book.items():
+        if rec.get("status") != "active":
+            continue
+        px = seen.get(t)
+        if px:
+            rec.update(last_price=px)
+        rec.update(last_date=today, last_spy=spy or rec.get("last_spy"))
+        if (date.fromisoformat(today) - date.fromisoformat(rec["first_date"])).days >= HOLD_DAYS:
+            rec.update(status="closed", dropped_date=today, drop_reason="held twelve months")
+    for t, price in buys.items():
         rec = book.get(t)
-        if rec is None or rec.get("status") == "dropped":
-            fresh = {"first_date": today, "first_price": price, "first_spy": spy, "status": "active"}
-            rec = book[t] = fresh if rec is None else _reopen(rec, fresh)
-        rec.update(last_date=today, last_price=price, last_spy=spy)
-    for t in [t for t, r in book.items() if r.get("first_date") == today and t not in picks]:
-        if book[t].get("past"):
-            book[t] = {**book[t]["past"][-1], "status": "dropped", "past": book[t]["past"][:-1]}
-        else:
-            del book[t]                              # picked and unpicked on the same day: never held
-    for r in book.values():
-        if r["status"] == "active" and r["last_date"] != today:
-            r.update(status="dropped", dropped_date=today)
+        if rec is not None and rec.get("status") == "active":
+            continue
+        fresh = {"first_date": today, "first_price": price, "first_spy": spy, "status": "active",
+                 "last_date": today, "last_price": price, "last_spy": spy}
+        book[t] = fresh if rec is None else _reopen(rec, fresh)
 
 
-def track_books(history: dict, review: dict, today: str) -> None:
-    """Two paper books from the same candidates: our top 5 that pass the plan's gates, and the top 5 by
-    Greenblatt's Magic Formula. Each pick is priced from the day it enters to the day it leaves."""
+def track_books(history: dict, review: dict, today: str, prices: dict | None = None) -> None:
+    """Two paper books, bought on the first review of each month and each pick held twelve months:
+    our top 5 that pass the plan's gates, and the top 5 of Greenblatt's Magic Formula ranked across the
+    whole market. `prices` (ticker -> price, the whole market) keeps every held pick priced daily."""
     if review.get("opportunities") is None:   # no screen today: the books stand as they were
         return
+    prices = prices or {}
     spy = (review.get("benchmark") or {}).get("price")
     plan = review.get("plan") or {}
     blocked = {x["ticker"] for x in (plan.get("watch") or []) + (plan.get("held_back") or [])}
-    opps = [o for o in review.get("opportunities") or [] if o.get("price")]
-    ours = sorted((o for o in opps if o["ticker"] not in blocked),
-                  key=lambda o: o.get("rank_score", o.get("score", 0)), reverse=True)[:BOOK_SIZE]
-    magic = sorted((o for o in opps if o.get("magic_pct") is not None),
-                   key=lambda o: o["magic_pct"], reverse=True)[:BOOK_SIZE]
     books = history.setdefault("books", {"ours": {}, "magic": {}})
-    _book_update(books.setdefault("ours", {}), {o["ticker"]: o["price"] for o in ours}, spy, today)
-    _book_update(books.setdefault("magic", {}), {o["ticker"]: o["price"] for o in magic}, spy, today)
+    month = today[:7]
+    if history.get("books_bought") == today:      # a re-run on the buying day (after the news check): redo it
+        for book in books.values():
+            for t in [t for t, r in book.items() if r.get("first_date") == today]:
+                if book[t].get("past"):
+                    book[t] = {**book[t]["past"][-1], "status": "closed", "past": book[t]["past"][:-1]}
+                else:
+                    del book[t]
+        history.pop("books_month", None)
+    buy = history.get("books_month") != month
+    for name, ranked in (
+            ("ours", sorted((o for o in review["opportunities"] if o.get("price") and o["ticker"] not in blocked),
+                            key=lambda o: o.get("rank_score", o.get("score", 0)), reverse=True)),
+            ("magic", [m for m in review.get("magic_formula") or [] if m.get("price")])):
+        book = books.setdefault(name, {})
+        held = {t for t, r in book.items() if r.get("status") == "active"}
+        buys = dict([(o["ticker"], o["price"]) for o in ranked if o["ticker"] not in held][:BOOK_SIZE]) if buy else {}
+        _book_update(book, buys, {**{o["ticker"]: o["price"] for o in ranked}, **prices}, spy, today)
+    if buy:
+        history["books_month"], history["books_bought"] = month, today
 
 
 def _book_summary(book: dict) -> dict:
@@ -284,14 +303,15 @@ def scorecard(history: dict) -> dict | None:
         rows.append({"ticker": t, "name": name, "from": r["first_date"], "to": r["last_date"],
                      "status": r.get("status", "dropped"), "return": round(ret, 4),
                      "spy": None if spy is None else round(spy, 4), "beat": None if spy is None else ret > spy})
-    if not rows:
+    books = {k: _book_summary(b) for k, b in (history.get("books") or {}).items() if b}
+    if not rows and not books:
         return None
     n = len(rows)
     scored = [x for x in rows if x["spy"] is not None]
     rows.sort(key=lambda x: x["return"], reverse=True)
-    first = min(x["from"] for x in rows)
-    books = {k: _book_summary(b) for k, b in (history.get("books") or {}).items()}
-    return {"since": first, "ideas": n, "avg_return": round(sum(x["return"] for x in rows) / n, 4),
+    first = min([x["from"] for x in rows] + [e["first_date"] for b in (history.get("books") or {}).values()
+                                              for r in b.values() for e in _episodes(r) if e.get("first_date")])
+    return {"since": first, "ideas": n, "avg_return": round(sum(x["return"] for x in rows) / n, 4) if n else None,
             "books": books,
             "avg_spy": round(sum(x["spy"] for x in scored) / len(scored), 4) if scored else None,
             "hit_rate": round(sum(1 for x in scored if x["beat"]) / len(scored), 4) if scored else None,
@@ -339,7 +359,8 @@ def explain_all(review: dict, p: Profile) -> None:
         item["would_change"] = would_change(item, kind, p)
 
 
-def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None = None) -> dict:
+def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None = None,
+             prices: dict | None = None) -> dict:
     today = today or date.today().isoformat()
     state = Path(state_dir)
     history = load_json(state / "history.json", {})
@@ -354,7 +375,7 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
         review["portfolio"]["bear_case_loss"] = review["plan"]["before"]["bear_case_loss"]
     explain_all(review, p)
     record(history, review, today)
-    track_books(history, review, today)
+    track_books(history, review, today, prices)
     review["scorecard"] = scorecard(history)
     review["method_log"] = METHOD_LOG
     review["research_queue"] = research_queue(review)
