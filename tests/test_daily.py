@@ -187,3 +187,18 @@ def test_moves_need_the_same_proposal_on_two_reviews(tmp_path):
     r4 = review([], positions=[_held(band="low")])                # sell proposed again after a gap: wait
     finalize(r4, tmp_path, P_, today="2026-12-13")
     assert r4["plan"]["moves"] == [] and [m["ticker"] for m in r4["plan"]["pending"]] == ["HELD"]
+
+
+def test_a_holding_that_fell_20pct_since_its_news_check_is_rechecked_before_adding():
+    from valuehunter.plan import make_plan
+    h = {"days": {"2026-12-08": {"positions": {"DROP": {"price": 20.0}}, "ideas": {}}}}
+    pos = {**_held("DROP", price=15.0), "action": "ADD", "weight": 0.05,
+           "valuation": {**_held()["valuation"], "base": 30.0, "margin_of_safety": 0.5, "expected_upside": 0.8}}
+    r = review([], positions=[pos])
+    led = {"DROP": {"verdict": "ok", "notes": [], "checked": "2026-12-08"}}
+    apply_ledger(r, led, "2026-12-10", h)
+    p = r["portfolio"]["positions"][0]
+    assert p["research_due"] is True and p["fell_since_check"] == pytest.approx(-0.25)
+    plan = make_plan(r["portfolio"], [], PROFILES["aggressive"])
+    assert not plan["moves"]
+    assert any(x["ticker"] == "DROP" and "25%" in x["reason"] for x in plan["held_back"])

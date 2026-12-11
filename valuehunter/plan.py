@@ -60,6 +60,15 @@ def trend_hold(item: dict) -> str | None:
             f"Waiting for it to climb back above its 200-day average, or for its 12-month trend to turn up.")
 
 
+def fall_hold(item: dict) -> str | None:
+    """Why money waits for a fresh news check after a big fall, or None."""
+    fall = item.get("fell_since_check")
+    if fall is None:
+        return None
+    return (f"Down {-fall:.0%} since its last news check: checking news and filings again before adding, "
+            "in case the story has broken")
+
+
 def discount_hold(item: dict) -> str | None:
     """Why a stock isn't cheap enough for how uncertain its value is, or None."""
     u = item.get("uncertainty") or {}
@@ -201,6 +210,9 @@ def _plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile,
 
     for pos in positions:                                  # top up holdings marked ADD first
         need = pos["target_weight"] - (pos.get("weight") or 0.0)
+        if need > 0.0049 and free > 0 and fall_hold(pos):
+            held_back.append({"ticker": pos["ticker"], "reason": fall_hold(pos)})
+            continue
         if need > 0.0049 and free > 0 and discount_hold(pos):
             held_back.append({"ticker": pos["ticker"], "reason": discount_hold(pos)})
             continue
@@ -228,7 +240,7 @@ def _plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile,
         o["conviction"], o["conviction_why"] = conviction(o)
         # only ideas that have passed a news check get money
         if sw >= p.min_position and o.get("research_verdict") in ("ok", "caution"):
-            short = discount_hold(o)
+            short = fall_hold(o) or discount_hold(o)
             hold = trend_hold(o)
             if short:
                 held_back.append({"ticker": o["ticker"], "reason": short})

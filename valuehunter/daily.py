@@ -22,6 +22,7 @@ from .sectors import kind as sector_kind
 from .verdict import judge
 
 RECHECK_DAYS = 7          # re-check news on a stock at least this often
+FALL_RECHECK = -0.20      # a stock this far below its price at the last news check is checked again
 BIG_MOVE = 0.07           # a price move worth mentioning between reviews
 
 
@@ -71,8 +72,20 @@ def update_ledger(ledger: dict, notes: dict, today: str) -> dict:
     return ledger
 
 
-def apply_ledger(review: dict, ledger: dict, today: str) -> None:
-    """Carry each stock's latest research into today's review; ideas set aside move to their own list."""
+def _price_on(history: dict | None, day: str, ticker: str) -> float | None:
+    """The stock's price at the review on `day` (or the latest review before it)."""
+    days = sorted(d for d in (history or {}).get("days", {}) if d <= day)
+    for d in reversed(days):
+        rec = history["days"][d]
+        x = (rec.get("positions") or {}).get(ticker) or (rec.get("ideas") or {}).get(ticker)
+        if x and x.get("price"):
+            return x["price"]
+    return None
+
+
+def apply_ledger(review: dict, ledger: dict, today: str, history: dict | None = None) -> None:
+    """Carry each stock's latest research into today's review; ideas set aside move to their own list.
+    A stock that fell 20% or more since its last news check is due again: the story may have broken."""
     def apply(item):
         rec = ledger.get(item["ticker"])
         if not rec:
@@ -83,6 +96,11 @@ def apply_ledger(review: dict, ledger: dict, today: str) -> None:
         item["research_checked"] = rec.get("checked")
         age = (date.fromisoformat(today) - date.fromisoformat(rec["checked"])).days if rec.get("checked") else 999
         item["research_due"] = age >= RECHECK_DAYS
+        then = _price_on(history, rec["checked"], item["ticker"]) if rec.get("checked") else None
+        item.pop("fell_since_check", None)
+        if then and item.get("price") and item["price"] / then - 1 <= FALL_RECHECK:
+            item["fell_since_check"] = round(item["price"] / then - 1, 4)
+            item["research_due"] = True
         return rec.get("verdict")
 
     for pos in (review.get("portfolio") or {}).get("positions") or []:
@@ -326,7 +344,7 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
     state = Path(state_dir)
     history = load_json(state / "history.json", {})
     ledger = load_json(state / "research.json", {})
-    apply_ledger(review, ledger, today)
+    apply_ledger(review, ledger, today, history)
     rerank(review)
     rejudge(review, p)
     review["changes"] = changes(review, history, today)
