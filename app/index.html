@@ -198,7 +198,9 @@ const EXPLAIN={
  irr:{m:"Yearly return if the business does as we expect and the price simply tracks it, after the US dividend tax.",g:GOOD(.10,.07),i:"Compare it with the 10% a year you aim for."},
  dy:{m:"Yearly dividends as a share of the price, before the US withholding tax."},
  ig:{m:"How fast profit must grow each year for 5 years for today's price to earn 10% a year.",i:"Far above what the company has achieved means the price is betting on a lot."},
- growth:{m:"Revenue growth a year over the last 5 years; our base case assumes about this."},
+ growth:{m:"Sales growth a year over the last 5 years (capped at 15%).",i:"Fast growth rarely lasts: in 2009-2024 filings, companies kept only about half their lead over the typical company's 4.5%."},
+ gfade:{m:"The growth we assume for the next 5 years: the typical company's 4.5% plus half of this company's lead over it.",i:"Tested on ~10,000 five-year stretches of US companies' sales: this missed by less than assuming the past continues, which overshot fast growers by about 7 points a year."},
+ nofade:{m:"What the stock would be worth the old way: past growth carries on for 5 years and the return on new investment never fades.",i:"Shown so you can see how much of the gap to the price is the fade. The old way was the less accurate one in the test."},
  ronic:{m:"Profit on each new dollar the company reinvests.",g:GOOD(.15,.10),i:"Growth only adds value when this is above about 10%."},
  conv:{m:"How strongly the evidence backs the valuation, from 0.3 to 1.1; it scales the suggested size.",g:GOOD(.9,.6)},
  unc:{m:"How sure we can be about our value; the less sure, the bigger the discount we ask for.",g:x=>x==null?null:x==="low"?"good":x==="medium"?"ok":"bad"},
@@ -344,7 +346,7 @@ function render(){
    <li><b>Two reviews in a row:</b> a sale, trim, top-up or new buy is suggested only when the previous review suggested the same; first-time suggestions wait a day.</li>
    <li><b>Check again after a fall:</b> a stock down 20% or more since its last news check is checked again before any money goes in.</li>
    <li><b>Cyclicals and cash burners:</b> mining, energy, homebuilding, paper, chemicals, refining, metals and car makers are valued on average sales over 5 years and never above earnings power; companies burning cash lose two years of burn from their asset value and are never marked Add.</li>
-   <li><b>Growth fades:</b> past sales growth is assumed to fade halfway to the long-run rate, and no company earns more than 15% on new investment forever.</li>
+   <li><b>Growth fades:</b> we assume next 5 years' sales growth is the typical company's 4.5% plus half of this company's lead (or shortfall), and that after 10 years new investment keeps only half its return above the 10% hurdle. Both halves come from our own test on 2009-2024 SEC filings: growth barely persists (it kept 0.2-0.5 of its lead), returns persist more (about half their edge after 10 years). The old way (past growth continues, returns never fade) is shown beside it; it overshot fast growers by about 7 points a year.</li>
    <li><b>Wait for the turn:</b> a cheap stock below its 200-day average and down over the past year (12-month momentum, skipping the last month) waits on a watch list until it climbs back above its 200-day average or its 12-month trend turns up. A short bounce is not a turn.</li>
    <li><b>Discount for uncertainty:</b> the less certain our value (wide range between bear and bull, wild price swings, a very small company), the bigger the discount we ask for: ${Object.entries(prof.uncertainty_discounts||{low:.2,medium:.3,high:.4,"very high":.5}).map(([k,v])=>`${esc(k)} ${pct(v)}`).join(", ")}.</li>
    <li><b>Sector limit:</b> at most ${pct(prof.max_sector||.4)} of the portfolio in one broad sector. The plan never sells to meet it; it only holds back new buys.</li>
@@ -399,7 +401,7 @@ function open(p,isOp){
    ${kx("F-score (0-9)",m.fscore??p.fscore??"–","fscore",m.fscore??p.fscore)}${(m.altman_model??p.altman_model)==="Z''"?kx("Altman Z''",fx(m.altman_z??p.altman_z),"z2",m.altman_z??p.altman_z):kx("Altman Z",fx(m.altman_z??p.altman_z),"z",m.altman_z??p.altman_z)}${kx("Net debt / EBITDA",fx(m.net_debt_ebitda),"nd",m.net_debt_ebitda)}${kx("Market value",big(m.market_cap??p.market_cap),"mcap")}
    ${p.weight!=null?kx("Share of portfolio",pct(p.weight),"weight",p.weight):""}${p.gain!=null?kv("Gain since bought",pct(p.gain,1)):""}
    ${kx("Expected return a year",num(v.implied_return)?pct1(v.implied_return)+(v.implied_return>=.6?"+":""):"–","irr",v.implied_return)}${num(v.dividend_yield)?kx("Dividend yield"+((R.profile||{}).dividend_withholding?` (${pct(R.profile.dividend_withholding)} withheld)`:""),pct1(v.dividend_yield),"dy"):""}${kx("Growth the price needs",num(v.implied_growth)?(v.implied_growth_capped?"over ":"")+pct(v.implied_growth)+" a year":"–","ig")}
-   ${kx("Revenue growth, 5 years",pct(v.growth),"growth")}${kx("Return on new investment",pct(v.ronic),"ronic",v.ronic)}
+   ${kx("Sales growth, last 5 years",pct(num(v.past_growth)?v.past_growth:v.growth),"growth")}${num(v.past_growth)?kx("Growth we assume, next 5 years",pct1(v.growth),"gfade"):""}${num(v.no_fade_base)?kx("Value without the fade (old way)",money(v.no_fade_base),"nofade"):""}${kx("Return on new investment",pct(v.ronic),"ronic",v.ronic)}
    ${num(p.target_weight)?kv("Plan: target weight",pct1(p.target_weight)):num(p.suggested_weight)?kv("Suggested size",pct1(p.suggested_weight)):""}${num(p.conviction)?kx("Conviction (0.3-1.1)",fx(p.conviction,2),"conv",p.conviction):""}</div>
    ${chart(p)}${signalsHtml(p)}
    ${fd?`<details><summary>F-score checks</summary><ul>${fd}</ul></details>`:""}${(p.notes||[]).map(n=>`<p class="small">${esc(n)}</p>`).join("")}

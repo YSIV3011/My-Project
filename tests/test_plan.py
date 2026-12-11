@@ -15,9 +15,10 @@ def item(base=20.0, bear=14.0, bull=26.0, price=10.0, **kw):
 
 def test_size_comes_from_the_bear_case_and_conviction():
     assert suggested_weight(item(bear=14), P) == pytest.approx(P.max_position)        # no downside: full cap
-    w = suggested_weight(item(bear=7), P)                                               # 30% downside
-    assert w == pytest.approx(round(P.position_risk / 0.30 * 200) / 200)
-    assert suggested_weight(item(bear=7, research_verdict="caution"), P) < w
+    swingy = {"trend": {"volatility": 0.40}}                                            # stress 1.5 x 40% = 60%
+    w = suggested_weight(item(bear=7, signals=swingy), P)
+    assert w == pytest.approx(round(P.position_risk / 0.60 * 200) / 200)
+    assert suggested_weight(item(bear=7, signals=swingy, research_verdict="caution"), P) < w
     assert suggested_weight(item(research_verdict="set_aside"), P) == 0
     assert suggested_weight(item(base=8, bear=6, bull=9), P) == 0                       # expensive: no buy
 
@@ -164,3 +165,9 @@ def test_moves_wait_for_a_second_review_in_a_row():
     assert first["proposed"] == {"OLD": "reduce", "NEW": "increase"}
     second = make_plan(pf, [dict(idea)], P, confirm=first["proposed"])
     assert {m["ticker"] for m in second["moves"]} == {"OLD", "NEW"} and second["pending"] == []
+
+
+def test_aggressive_profile_lets_one_stock_risk_up_to_a_tenth_of_the_portfolio():
+    from valuehunter.config import PROFILES
+    assert PROFILES["aggressive"].position_risk == 0.10
+    assert PROFILES["aggressive"].max_loss == 0.35 and PROFILES["aggressive"].max_position == 0.20

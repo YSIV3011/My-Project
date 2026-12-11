@@ -15,6 +15,12 @@ class Profile:
     ronic_cap: float = 0.50           # highest return assumed on new investment
     growth_floor: float = -0.05
     scenario_spread: float = 0.04     # bull / bear growth = base +/- this
+    # fades, from 2009-2024 SEC filings of ~5,000 US companies (method log, 11 Dec 2026): a company's
+    # next-5-year sales growth kept only ~0.2-0.5 of its gap to the typical company's (~4.5% a year), while
+    # its operating return kept about half its edge over 10 years. Returns persist; growth mostly doesn't.
+    growth_base: float = 0.045        # the typical listed company's yearly sales growth over 5 years
+    growth_keep: float = 0.5          # share of the gap to that rate a company keeps for the next 5 years
+    return_keep: float = 0.5          # share of the return above the hurdle new investment keeps forever
     # verdicts for holdings
     sell_premium: float = 0.35        # SELL when price is this far above base value (uncertainty unknown)
     # Morningstar's 1-star premiums: the less certain the estimate, the further above it before selling
@@ -34,7 +40,7 @@ class Profile:
     max_position: float = 0.20
     max_sector: float = 0.40          # at most this share of the portfolio in one broad sector
     # plan: sizing and moves
-    position_risk: float = 0.06       # a position's stress loss may cost at most this share of the portfolio
+    position_risk: float = 0.10       # a position's stress loss may cost at most this share of the portfolio
     min_position: float = 0.03        # don't suggest buys smaller than this
     max_new_positions: int = 8        # room to spread across 10+ holdings
     # stress: how far a stock can really fall, not just the model's bad case

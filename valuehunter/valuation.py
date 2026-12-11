@@ -1,7 +1,7 @@
 """What one share is worth: earnings power, discounted owner earnings and asset value, as a bear/base/bull range."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from statistics import mean, median
 
 from .config import Profile
@@ -22,19 +22,25 @@ def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fad
 
 
 MAX_REINVEST = 0.8
-TERMINAL_RONIC = 0.15   # forever is long: competition pulls returns on new investment toward the cost of capital
 
 VALUATION_KEYS = ("method", "bear", "base", "bull", "margin_of_safety", "upside", "downside", "reward_risk",
                   "epv", "epv_low", "dcf_base", "dcf_bull", "dcf_bear", "vd_base", "vd_bull", "vd_bear",
                   "ncav_ps", "tangible_bv_ps", "growth", "ronic", "implied_return", "dividend_yield", "implied_growth",
-                  "implied_growth_capped", "growth_investing", "expected_value", "expected_upside")
+                  "implied_growth_capped", "growth_investing", "expected_value", "expected_upside",
+                  "past_growth", "no_fade_growth", "no_fade_base")
+
+
+def terminal_return(ronic: float, r: float, keep: float) -> float:
+    """Return on new investment after year 10: only `keep` of the edge over the hurdle survives."""
+    return r + keep * (ronic - r) if ronic > r else ronic
 
 
 def value_driver(nopat: float, g: float, ronic: float, r: float, tg: float,
-                 high_years: int = 5, fade_years: int = 5) -> float:
+                 high_years: int = 5, fade_years: int = 5, keep: float = 0.5) -> float:
     """Present value of after-tax operating profit growing at g for high_years, fading to tg, where every
     year's growth costs g / ronic of that year's profit in new investment (the value-driver formula).
-    Growth earning exactly the hurdle rate adds nothing; growth earning less destroys value."""
+    Growth earning exactly the hurdle rate adds nothing; growth earning less destroys value.
+    After year 10 new investment keeps only `keep` of its return above the hurdle (competition)."""
     ronic = max(ronic, 0.01)
     pv, n = 0.0, nopat
     for t in range(1, high_years + fade_years + 1):
@@ -42,7 +48,7 @@ def value_driver(nopat: float, g: float, ronic: float, r: float, tg: float,
         rate = min(rate, MAX_REINVEST * ronic)      # growth can't outrun what reinvested profit can fund
         n *= 1 + rate
         pv += n * (1 - max(rate, 0.0) / ronic) / (1 + r) ** t
-    term_ronic = min(ronic, max(TERMINAL_RONIC, r))
+    term_ronic = terminal_return(ronic, r, keep)
     terminal = n * (1 + tg) * (1 - min(tg / term_ronic, 1.0)) / (r - tg)
     return pv + terminal / (1 + r) ** (high_years + fade_years)
 
@@ -78,6 +84,9 @@ class Valuation:
     vd_bull: float | None = None
     vd_bear: float | None = None
     growth: float | None = None
+    past_growth: float | None = None      # last 5 years' sales growth (capped), before the fade
+    no_fade_growth: float | None = None   # the old way: past growth carries on
+    no_fade_base: float | None = None     # base value the old way (no growth fade, returns never fade)
     ronic: float | None = None            # return assumed on new investment
     implied_return: float | None = None   # yearly return from today's price if the base case plays out
                                           # (after the owner's dividend withholding)
@@ -194,7 +203,18 @@ def _finish(v: Valuation, price: float) -> Valuation:
 
 
 def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating", sic: int | None = None) -> Valuation:
-    return _after_withholding(_value(f, s, p, kind, sic), f, s, p)
+    v = _after_withholding(_value(f, s, p, kind, sic), f, s, p)
+    if v.past_growth is not None and v.base is not None and (p.growth_keep < 1 or p.return_keep < 1):
+        # the old way, for comparison: past growth carries on for 5 years and returns never fade
+        old = _value(f, s, replace(p, growth_keep=1.0, return_keep=1.0), kind, sic)
+        v.no_fade_growth, v.no_fade_base = old.growth, old.base
+        if old.base is not None:
+            v.notes.append(f"Growth fade: sales grew {v.past_growth:.1%} a year over the last 5 years; we assume "
+                           f"{v.growth:.1%} for the next 5 and that only half the edge on new investment lasts. "
+                           f"Assuming the past simply continues gives ${old.base:,.2f} instead of ${v.base:,.2f}. "
+                           "In 2009-2024 filings the faded forecast missed by less, because fast growers "
+                           "usually slowed.")
+    return v
 
 
 def regular_dividends(f: Fundamentals) -> tuple[float | None, bool]:
@@ -286,9 +306,10 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating", si
 
     g = _growth(f)
     g = 0.0 if g is None else min(max(g, p.growth_floor), p.growth_cap)
-    # past sales growth barely persists (Chan, Karceski & Lakonishok 2003): assume it fades halfway to the
-    # long-run rate
-    g = (g + tg) / 2
+    v.past_growth = g
+    # past sales growth barely persists (Chan, Karceski & Lakonishok 2003; our own test on SEC filings):
+    # forecast = the typical company's growth + part of this company's gap to it
+    g = p.growth_base + p.growth_keep * (g - p.growth_base)
     v.growth = g
     g_bull = min(g + spread, p.growth_cap + spread)
     g_bear = max(g - spread, p.growth_floor - spread)
@@ -316,10 +337,10 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating", si
         m_bear = (min(margins) + mean(margins)) / 2          # a bad year, not the worst one
         nopat_base = nopat_of(m_base)
         if nopat_base > 0:
-            v.vd_base = (value_driver(nopat_base, g, ronic, r, tg) + net_cash) / sh
-            v.vd_bull = (value_driver(nopat_of(m_bull), g_bull, ronic, r, tg) + net_cash) / sh
+            v.vd_base = (value_driver(nopat_base, g, ronic, r, tg, keep=p.return_keep) + net_cash) / sh
+            v.vd_bull = (value_driver(nopat_of(m_bull), g_bull, ronic, r, tg, keep=p.return_keep) + net_cash) / sh
             if m_bear > 0:
-                v.vd_bear = (value_driver(nopat_of(m_bear), g_bear, ronic, r, tg) + net_cash) / sh
+                v.vd_bear = (value_driver(nopat_of(m_bear), g_bear, ronic, r, tg, keep=p.return_keep) + net_cash) / sh
         else:
             nopat_base = None
 

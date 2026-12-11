@@ -2,7 +2,7 @@ import pytest
 
 from valuehunter.config import PROFILES
 from valuehunter.metrics import snapshot
-from valuehunter.valuation import dcf_value, solve, value, value_driver
+from valuehunter.valuation import VALUATION_KEYS, dcf_value, terminal_return, solve, value, value_driver
 
 P = PROFILES["aggressive"]
 
@@ -37,7 +37,7 @@ def test_range_is_ordered_and_margin_of_safety(company):
 def test_growth_is_clamped(company):
     f = company(years={2023: {"revenue": 100}, 2025: {"revenue": 1000}})
     v = value(f, snapshot(f, price=10.0), P)
-    assert v.growth == pytest.approx((P.growth_cap + P.terminal_growth) / 2)   # capped, then faded
+    assert v.growth == pytest.approx((P.growth_cap + P.growth_base) / 2)   # capped, then halfway to the typical rate
 
 
 def test_loss_maker_is_valued_on_assets_less_its_cash_burn(company):
@@ -217,16 +217,37 @@ def test_rising_research_spending_counts_as_investment(company):
     assert any("Research spending treated as investment" in n for n in v.notes)
 
 
-def test_terminal_value_assumes_at_most_a_15pct_return_on_new_investment():
-    a = value_driver(100, g=0.0, ronic=0.50, r=0.10, tg=0.025)
-    b = value_driver(100, g=0.0, ronic=0.90, r=0.10, tg=0.025)
-    assert abs(a - b) / a < 0.005          # beyond 15% the return no longer changes the terminal value
+def test_terminal_value_keeps_half_the_return_above_the_hurdle():
+    # with no growth the first 10 years don't depend on the return, so only the terminal differs:
+    # a 30% return against a 10% hurdle keeps half its 20-point edge forever, i.e. 20%
+    assert terminal_return(0.30, r=0.10, keep=0.5) == pytest.approx(0.20)
+    assert value_driver(100, g=0.0, ronic=0.30, r=0.10, tg=0.025, keep=1.0) > value_driver(
+        100, g=0.0, ronic=0.30, r=0.10, tg=0.025)
 
 
-def test_past_growth_fades_halfway_to_the_long_run_rate(company):
+def test_terminal_return_below_the_hurdle_is_not_raised():
+    assert terminal_return(0.06, r=0.10, keep=0.5) == 0.06
+
+
+def test_past_growth_moves_halfway_toward_the_typical_company(company):
     f = company(years={2023: {"revenue": 826.4}, 2024: {"revenue": 909.1}})   # about 10% a year
     v = value(f, snapshot(f, price=10.0), P)
-    assert v.growth == pytest.approx((0.10 + P.terminal_growth) / 2, abs=0.002)
+    assert v.growth == pytest.approx(P.growth_base + 0.5 * (0.10 - P.growth_base), abs=0.002)
+    assert v.past_growth == pytest.approx(0.10, abs=0.002)
+
+
+def test_shrinking_company_is_also_pulled_toward_the_typical_rate(company):
+    f = company(years={2023: {"revenue": 1100}, 2024: {"revenue": 1000}})
+    v = value(f, snapshot(f, price=10.0), P)
+    assert v.past_growth < 0 and v.past_growth < v.growth < P.growth_base
+
+
+def test_old_no_fade_value_is_shown_beside_the_faded_one(company):
+    f = company(years={2023: {"revenue": 826.4}, 2024: {"revenue": 909.1}})
+    v = value(f, snapshot(f, price=10.0), P)
+    assert v.no_fade_growth == pytest.approx(v.past_growth)
+    assert v.no_fade_base is not None and v.no_fade_base >= v.base
+    assert "no_fade_base" in v.to_dict() and "past_growth" in VALUATION_KEYS
 
 
 def test_cyclical_at_a_peak_is_valued_on_average_sales_and_never_above_earnings_power(company):
@@ -238,3 +259,10 @@ def test_cyclical_at_a_peak_is_valued_on_average_sales_and_never_above_earnings_
     assert v.epv < plain.epv                                     # average sales, not this year's peak
     assert v.base <= v.epv + 1e-9
     assert any("cycl" in n.lower() for n in v.notes)
+
+
+def test_fade_note_says_both_values_in_plain_words(company):
+    f = company(years={2023: {"revenue": 826.4}, 2024: {"revenue": 909.1}})
+    v = value(f, snapshot(f, price=10.0), P)
+    note = next(n for n in v.notes if n.startswith("Growth fade"))
+    assert "10.0% a year" in note and f"${v.no_fade_base:,.2f}" in note

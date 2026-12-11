@@ -89,4 +89,22 @@ METHOD_LOG = [
      "change": "Magic Formula benchmark ranked across the whole market, bought monthly and held a year",
      "why": "Picking the benchmark from our own shortlist meant it could never show that a simple rule beats us.",
      "source": "Greenblatt, The Little Book That Beats the Market (2005)"},
+    {"date": "2026-12-11",
+     "change": "Growth fade set from our own test: next 5 years' growth = 4.5% + half the company's lead over it; "
+               "after year 10 new investment keeps half its return above the hurdle (replaces 'halfway to 2.5%' "
+               "and the flat 15% cap)",
+     "why": "On about 10,000 five-year stretches of US companies' sales (SEC filings 2009-2024), assuming past "
+            "growth continues overshot companies growing 10%+ by about 7 points a year; pulling growth halfway to "
+            "the typical 4.5% cut their typical miss from 8.5 to 6.3 points and the overshoot to 2 points. Operating returns "
+            "kept about half their edge over 10 years, so returns persist more than growth: halving the edge fits, "
+            "a flat 15% cap does not. Survivors only, so if anything the old way looks better than it was. The old "
+            "value is shown beside the new one.",
+     "source": "Chan, Karceski & Lakonishok (2003); McKinsey, Valuation (ROIC persists longer than growth); "
+               "own backtest on SEC XBRL frames (scripts/fade_backtest.py)"},
+    {"date": "2026-12-11",
+     "change": "Each position may risk up to 10% of the portfolio in a bad year (was 6%); still at most 20% "
+               "(12% under $2B) and the whole portfolio within a 35% stress loss",
+     "why": "At 6% the plan left about three quarters of the money in cash, far below the owner's 35% loss "
+            "budget.",
+     "source": "Owner's choice, 11 Dec 2026"},
 ]

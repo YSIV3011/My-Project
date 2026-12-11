@@ -36,7 +36,7 @@ Results show in a private app on claude.ai. It suggests; you decide. It never tr
   - REVIEW for funds, REITs and companies the model can't value.
 - **Conviction and sizing**: conviction (0.3-1.1) rises and falls with the F-score, distress, red
   flags, insider buying, falling knives, suspiciously deep discounts and the news check. Each
-  position is sized so its bear case costs at most 6% of the portfolio, capped at 20%, then scaled
+  position is sized so its stress loss costs at most 10% of the portfolio, capped at 20%, then scaled
   by conviction. Anything that could lose more than 35% stays small.
 - **The plan**: sales and trims fund the best-ranked ideas that passed a news check (at most 5 new
   positions, 3% minimum, 2% cash), and it shows the expected return, bear-case loss and largest
@@ -65,7 +65,7 @@ disagree, the app shows it; where a simple published rule beats us, the scorecar
 | Arnott, Harvey, Kalesnik & Linnainmaa (2021) | Treating research spending as an investment repaired much of value's recent weakness | Research spending capitalised over 5 years in profits, margins and return on capital |
 | Frazzini, Kabiller & Pedersen, *Buffett's Alpha* (2018) | Buffett's record is largely cheap, safe, high-quality stocks held with discipline | Quality and safety check: high return on capital, modest debt, low beta |
 | Sloan (1996); Lakonishok & Lee (2001) | High accruals predict weaker returns; clustered insider buying predicts better ones | Accounting flags and insider signals in the evidence and the brief |
-| Chan, Karceski & Lakonishok, *The Level and Persistence of Growth Rates* (2003) | Past sales growth barely predicts future growth | Past growth fades halfway to the long-run rate; returns on new investment fade to at most 15% in the terminal value |
+| Chan, Karceski & Lakonishok, *The Level and Persistence of Growth Rates* (2003) | Past sales growth barely predicts future growth | Next 5 years' growth = typical 4.5% + half the company's lead; terminal return keeps half its edge over the hurdle. Both checked on 2009-2024 SEC filings (the old no-fade value is shown beside it) |
 | Altman (1968; Z'' 1995) | Balance-sheet ratios predict bankruptcy; manufacturers and other companies need different models | Distress test: Z for manufacturers, Z'' for everyone else, each with its own cut-offs |
 | Greenwald et al., *Value Investing: From Graham to Buffett and Beyond* (2001) | Earnings power should be measured on normal, not peak, conditions | Cyclical industries valued on 5-year average sales, never above earnings power |
 | Small value stocks in 2008-09 (Fama-French data) | Cheap small companies fell 40-55% together | Stress loss per stock (model bad case, 1.5x yearly swing, 35% under $2B), portfolio kept within 35%, small companies capped at 12% |
