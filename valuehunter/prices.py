@@ -38,6 +38,25 @@ def _default_get(url: str, headers: dict) -> requests.Response:
     return requests.get(url, headers=headers, timeout=30)
 
 
+class _Failed:
+    """Stands in for a response when the request itself failed: callers already treat non-200 as no data."""
+    status_code = 599
+
+    def json(self):
+        return []
+
+
+def _safe(get: Get) -> Get:
+    def call(url: str, headers: dict):
+        try:
+            r = get(url, headers)
+            r.json()  # a body that is not JSON counts as a failure too
+            return r
+        except (requests.RequestException, ValueError):
+            return _Failed()
+    return call
+
+
 def tiingo_symbol(t: str) -> str:
     return norm_ticker(t).lower()
 
@@ -51,9 +70,12 @@ class CsvPrices:
             for row in csv.DictReader(fh):
                 row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
                 t = norm_ticker(row.get("ticker") or row.get("symbol") or "")
-                if t and row.get("price"):
-                    self.rows[t] = Quote(float(row["price"].replace(",", "").replace("$", "")),
-                                         row.get("date") or date.today().isoformat(), self.name)
+                try:
+                    px = float((row.get("price") or "").replace(",", "").replace("$", ""))
+                except ValueError:
+                    continue                      # "n/a" or a blank: no price for that row
+                if t and px > 0:
+                    self.rows[t] = Quote(px, row.get("date") or date.today().isoformat(), self.name)
 
     def quotes(self, tickers):
         return {t: self.rows[t] for t in tickers if t in self.rows}
@@ -65,7 +87,7 @@ class TiingoPrices:
 
     def __init__(self, key: str | None = None, get: Get | None = None):
         self.key = key or os.environ.get("TIINGO_API_KEY")
-        self.get = get or _default_get
+        self.get = _safe(get or _default_get)
 
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json"}
@@ -129,7 +151,7 @@ class FmpPrices:
 
     def __init__(self, key: str | None = None, get: Get | None = None):
         self.key = key or os.environ.get("FMP_API_KEY")
-        self.get = get or _default_get
+        self.get = _safe(get or _default_get)
 
     def quotes(self, tickers):
         out = {}

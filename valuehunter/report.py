@@ -72,28 +72,10 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
         else:
             pos["name"] = co["name"]
             try:
-                f = extract(sec.companyfacts(co["cik"]))
-                sub = sec.submissions(co["cik"])
-            except SecError:
-                pos.update(action="REVIEW", reasons=["No financial statements in SEC data: probably a fund, ETF or "
-                                                     "trust. Not analysed."])
-                positions.append(pos)
-                continue
-            sic = int(sub["sic"]) if sub.get("sic") else None
-            k = sector_kind(sic, f.investment_company)
-            s = snapshot(f, price)
-            v = value(f, s, p, kind=k)
-            verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic, kind=k)
-            pos.update(sic=sic, sector=broad(sic),
-                       action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
-                       notes=v.notes, industry=sub.get("sicDescription") or "", period_end=s.period_end,
-                       balance_date=s.balance_date,
-                       valuation={k: getattr(v, k) for k in VALUATION_KEYS},
-                       metrics={k: getattr(s, k) for k in METRIC_KEYS})
-            if p.exclude_partnerships and f.partnership:
-                pos["warnings"].append("Listed partnership: as a non-US owner, 10% of the whole sale amount is "
-                                       "withheld when you sell, payouts are taxed at up to 37%, and a US tax "
-                                       "return may be needed")
+                _analyse(pos, co, sec, p)
+            except Exception as e:  # one company's bad data or a network error must not stop the review
+                pos.update(action="REVIEW", reasons=[f"Could not analyse today ({type(e).__name__}: {e}). "
+                                                     "The next run will try again."])
         positions.append(pos)
     positions.sort(key=lambda x: (ORDER.get(x["action"], 9), -(x["weight"] or 0)))
     counts: dict[str, int] = {}
@@ -102,6 +84,37 @@ def review_holdings(holdings: list[Holding], cash: float, quotes: dict, sec: Sec
     return {"total_value": total, "cash": cash, "cash_weight": cash / total if total else None,
             "bear_case_loss": bear_case_loss(positions),
             "counts": counts, "positions": positions}
+
+
+def _analyse(pos: dict, co: dict, sec: SecClient, p: Profile) -> None:
+    price = pos["price"]
+    try:
+        f = extract(sec.companyfacts(co["cik"]))
+        sub = sec.submissions(co["cik"])
+    except SecError as e:
+        if "not found" not in str(e):
+            raise
+        pos.update(action="REVIEW", reasons=["No financial statements in SEC data: probably a fund, ETF or "
+                                             "trust. Not analysed."])
+        return
+    if f.data_problem:
+        pos.update(action="REVIEW", reasons=[f.data_problem])
+        return
+    sic = int(sub["sic"]) if sub.get("sic") else None
+    k = sector_kind(sic, f.investment_company)
+    s = snapshot(f, price)
+    v = value(f, s, p, kind=k)
+    verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic, kind=k)
+    pos.update(sic=sic, sector=broad(sic),
+               action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,
+               notes=v.notes, industry=sub.get("sicDescription") or "", period_end=s.period_end,
+               balance_date=s.balance_date,
+               valuation={k: getattr(v, k) for k in VALUATION_KEYS},
+               metrics={k: getattr(s, k) for k in METRIC_KEYS})
+    if p.exclude_partnerships and f.partnership:
+        pos["warnings"].append("Listed partnership: as a non-US owner, 10% of the whole sale amount is "
+                               "withheld when you sell, payouts are taxed at up to 37%, and a US tax "
+                               "return may be needed")
 
 
 def build(portfolio: dict | None, screen: dict | None, p: Profile, sources: list[str], notes: list[str]) -> dict:

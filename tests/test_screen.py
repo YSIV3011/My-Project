@@ -79,3 +79,21 @@ def test_stage2_skips_funds_without_industry_code(company):
     out = stage2([cand], P, facts_for=lambda cik: company(), sic_for=lambda cik: (3577, "Computers"))
     assert [o["ticker"] for o in out] == ["FUND"]
     assert out[0]["sector"] == "Information Technology"
+
+
+def test_stage2_skips_a_company_whose_data_breaks_or_is_untrustworthy(company):
+    from valuehunter.screen import stage2
+    cand = {"ticker": "OK", "cik": 1, "name": "Ok", "exchange": "NYSE", "price": 2.0, "price_date": "2026-12-10"}
+    bad = {**cand, "ticker": "BAD", "cik": 2}
+    odd = {**cand, "ticker": "ODD", "cik": 3}
+
+    def facts_for(cik):
+        if cik == 2:
+            raise ValueError("garbled filing")
+        f = company()
+        if cik == 3:
+            f.currency = "EUR"
+        return f
+
+    out = stage2([bad, odd, cand], P, facts_for=facts_for, sic_for=lambda cik: (3577, "Computers"))
+    assert [o["ticker"] for o in out] == ["OK"]

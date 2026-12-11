@@ -81,7 +81,7 @@ def suggested_weight(item: dict, p: Profile) -> float:
     full = p.max_position if not down or down <= 0.02 else min(p.max_position, p.position_risk / down)
     if down is not None and down > p.max_loss:
         full = min(full, p.small_position)
-    return round(full * conviction(item)[0] * 200) / 200
+    return min(p.max_position, round(full * conviction(item)[0] * 200) / 200)
 
 
 def target_weight(pos: dict, p: Profile) -> float:
@@ -109,7 +109,7 @@ def _summary(rows: list[tuple[float, dict]], cash_w: float, p: Profile) -> dict:
     covered = 0.0
     for w, it in rows:
         v = it.get("valuation") or {}
-        if w <= 0 or v.get("base") is None:
+        if w <= 0 or v.get("base") is None or it.get("action") == "REVIEW":
             continue
         covered += w
         ret += w * (v.get("implied_return") if v.get("implied_return") is not None else p.discount_rate)
@@ -213,7 +213,7 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
         price = it.get("price")
         m["shares"] = round(m["amount"] / price, 2) if price else None
         m["price"] = price
-    cash_after = max(free, 0.0) + p.cash_reserve
+    cash_after = max(free + p.cash_reserve, 0.0)    # what is really left: no reserve that never existed
     return {"moves": moves, "held_back": held_back, "watch": watch,
             "before": _summary(before, cash_w, p), "after": _summary(after, cash_after, p),
             "note": _note(total, positions, p)}

@@ -75,8 +75,13 @@ def enrich(review: dict, sec: SecClient, tiingo, today: date | None = None, log=
         cik = item.get("cik") or (companies.get(item["ticker"]) or {}).get("cik")
         if not cik or item.get("valuation") is None:
             continue
-        hist = tiingo.history(item["ticker"]) if tiingo else []
-        sig = signals_for(sec, cik, hist, bench, today)
+        try:
+            hist = tiingo.history(item["ticker"]) if tiingo else []
+            sig = signals_for(sec, cik, hist, bench, today)
+        except Exception as e:  # one stock's bad filing data must not stop the rest
+            target = item.setdefault("warnings" if kind == "position" else "risks", [])
+            target.append(f"Filing, insider and price-trend signals unavailable today ({type(e).__name__})")
+            continue
         t = sig.get("trend") or {}
         item["chart"] = t.pop("weekly", None)
         item["signals"] = sig

@@ -215,7 +215,7 @@ def test_plan_puts_falling_ideas_on_the_watch_list():
 **Files:** Modify `.claude/skills/value-review/SKILL.md` (two modes), `README.md`; scheduled tasks via `create_trigger`/`delete_trigger`.
 
 - [ ] **Step 1: Skill.** Morning mode = current daily review, then `python -m valuehunter market`, then write `out/brief.json` (edition "morning") from `market.json` + Finnhub news + web search (each driver with a source; "your stocks" for every holding; insights from `market.json` plus second-order effects from the news, each with why it matters), `python -m valuehunter.brief check`, publish `data/review.json`, `data/market.json`, `data/brief.json`, state files. Pre-open mode = restore state, `market`, brief (edition "preopen": overnight news, today's events, holdings news), check, publish `data/market.json` and `data/brief.json` only.
-- [ ] **Step 2: Schedules.** Delete the old evening task; create morning `CRON_TZ=Asia/Riyadh 7 5 * * 2-6` and pre-open `CRON_TZ=Asia/Riyadh 37 16 * * 1-5`, fresh session each, push notifications, standalone prompts (repository, branch, skill mode, hard rules).
+- [ ] **Step 2: Schedules.** Delete the old evening task; create a morning run and a pre-open run at the owner's chosen local times, fresh session each, push notifications, standalone prompts (repository, branch, skill mode, hard rules).
 - [ ] **Step 3: README** method section: the published models and how each shaped a rule.
 - [ ] **Step 4: Live run:** full morning mode end to end on real data; check the brief renders; publish; `git status` shows no personal files staged; push.
 - [ ] **Step 5: Commit** `git commit -m "Morning and pre-open workflows; method notes"` and push.

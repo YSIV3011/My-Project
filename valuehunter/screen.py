@@ -164,39 +164,50 @@ def stage2(cands: list[dict], p: Profile, facts_for: Callable[[int], Fundamental
     out = []
     for c in cands:
         try:
-            f = facts_for(c["cik"])
-            sic, industry = sic_for(c["cik"])
-        except SecError:
-            continue
-        if sic is None or sector_kind(sic, f.investment_company) != "operating":
-            continue  # banks, insurers, funds and lenders: the screen's cheapness tests don't fit
-        if p.exclude_partnerships and f.partnership:
-            continue  # listed partnerships: heavy US withholding on sales and payouts for a non-US owner
-        s = snapshot(f, c["price"])
-        v = value(f, s, p)
-        if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:
-            continue
-        if v.downside > p.max_loss:
-            continue
-        z, fs = s.altman_z, s.fscore
-        if z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore):
-            continue
-        if not p.allow_grey_zone and (z is None or z < SAFE_Z):
-            continue
-        verdict = judge(s, v, weight=0.0, p=p, sic=sic, kind="operating")
-        if verdict.action == "SELL":
-            continue
-        out.append({
-            "ticker": c["ticker"], "name": f.name or c["name"], "cik": c["cik"], "exchange": c["exchange"],
-            "industry": industry, "sic": sic, "sector": broad(sic), "price": c["price"], "price_date": c["price_date"],
-            "market_cap": s.market_cap, "mos": v.margin_of_safety, "upside": v.upside, "downside": v.downside,
-            "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z,
-            "valuation": {k: getattr(v, k) for k in VALUATION_KEYS},
-            "metrics": {k: getattr(s, k) for k in ("ev_ebit", "pe", "pb", "ptb", "op_margin", "interest_coverage",
-                                                    "net_debt_ebitda", "current_ratio", "period_end")},
-            "why": _why(c, s, v), "risks": verdict.warnings, "notes": v.notes,
-        })
+            row = _stage2_one(c, p, facts_for, sic_for)
+        except Exception:  # one company's bad data or a network error drops that idea, not the screen
+            row = None
+        if row:
+            out.append(row)
     return rank(out, p)
+
+
+def _stage2_one(c: dict, p: Profile, facts_for, sic_for) -> dict | None:
+    try:
+        f = facts_for(c["cik"])
+        sic, industry = sic_for(c["cik"])
+    except SecError:
+        return None
+    if f.data_problem:
+        return None
+    if sic is None or sector_kind(sic, f.investment_company) != "operating":
+        return None  # banks, insurers, funds and lenders: the screen's cheapness tests don't fit
+    if p.exclude_partnerships and f.partnership:
+        return None  # listed partnerships: heavy US withholding on sales and payouts for a non-US owner
+    s = snapshot(f, c["price"])
+    v = value(f, s, p)
+    if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:
+        return None
+    if v.downside > p.max_loss:
+        return None
+    z, fs = s.altman_z, s.fscore
+    if z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore):
+        return None
+    if not p.allow_grey_zone and (z is None or z < SAFE_Z):
+        return None
+    verdict = judge(s, v, weight=0.0, p=p, sic=sic, kind="operating")
+    if verdict.action == "SELL":
+        return None
+    return {
+        "ticker": c["ticker"], "name": f.name or c["name"], "cik": c["cik"], "exchange": c["exchange"],
+        "industry": industry, "sic": sic, "sector": broad(sic), "price": c["price"], "price_date": c["price_date"],
+        "market_cap": s.market_cap, "mos": v.margin_of_safety, "upside": v.upside, "downside": v.downside,
+        "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z,
+        "valuation": {k: getattr(v, k) for k in VALUATION_KEYS},
+        "metrics": {k: getattr(s, k) for k in ("ev_ebit", "pe", "pb", "ptb", "op_margin", "interest_coverage",
+                                                "net_debt_ebitda", "current_ratio", "period_end")},
+        "why": _why(c, s, v), "risks": verdict.warnings, "notes": v.notes,
+    }
 
 
 def run(sec: SecClient, prices: dict[str, Quote], p: Profile, shortlist: int = 60, top: int = 25,

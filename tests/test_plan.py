@@ -92,3 +92,18 @@ def test_plan_holds_back_ideas_below_their_required_discount():
     plan = make_plan(pf, [idea], P)
     assert not [m for m in plan["moves"] if m["move"] == "buy"]
     assert plan["held_back"][0]["ticker"] == "UNC" and "40%" in plan["held_back"][0]["reason"]
+
+
+def test_a_new_idea_is_never_sized_above_the_position_cap():
+    strong = item(bear=10, research_verdict="ok", signals={"insider_cluster_buy": True})
+    strong["metrics"]["fscore"] = 9
+    assert conviction(strong)[0] > 1
+    assert suggested_weight(strong, P) <= P.max_position
+
+
+def test_review_holdings_stay_out_of_the_plan_totals_and_cash_is_never_invented():
+    pos = {**item(ticker="FUND"), "action": "REVIEW", "weight": 0.99, "value": 990}
+    pf = {"total_value": 1000, "cash_weight": 0.01, "positions": [pos]}
+    plan = make_plan(pf, [], P)
+    assert plan["before"]["bear_case_loss"] == 0
+    assert plan["after"]["cash"] == pytest.approx(0.01)

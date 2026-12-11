@@ -87,3 +87,23 @@ def test_tiingo_bulk_drops_stale_quotes():
                                   {"ticker": "old", "last": 9.0, "timestamp": "2026-09-30T20:00:00Z"}])
     b = TiingoPrices(key="k", get=get).bulk()
     assert "NEW" in b and "OLD" not in b
+
+
+def test_price_feed_network_errors_mean_no_price_not_a_crash(tmp_path):
+    import requests
+
+    def get(url, headers):
+        raise requests.ConnectionError("down")
+
+    t = TiingoPrices(key="k", get=get)
+    assert t.quotes(["AAA"]) == {}
+    assert t.bulk() == {}
+    assert t.history("AAA", cache_dir=tmp_path) == []
+    assert FmpPrices(key="k", get=get).quotes(["AAA"]) == {}
+
+
+def test_a_bad_price_in_the_prices_file_is_skipped(tmp_path):
+    f = tmp_path / "prices.csv"
+    f.write_text("ticker,price\nAAA,n/a\nBBB,$1,234.50\n")
+    q = CsvPrices(f).quotes(["AAA", "BBB"])
+    assert "AAA" not in q

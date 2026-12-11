@@ -37,26 +37,39 @@ class SecClient:
         self._session: requests.Session | None = None
 
     # ---- transport -------------------------------------------------------
-    def _http_get(self, url: str) -> dict:
+    def _get(self, url: str) -> requests.Response:
+        """One polite GET with retries. Every failure comes out as SecError, so callers handle one error type."""
         if self._session is None:
             self._session = requests.Session()
             self._session.headers.update({"User-Agent": self.ua, "Accept-Encoding": "gzip, deflate"})
         delay = 1.0
-        for attempt in range(5):
+        for _ in range(5):
             wait = self._min_interval - (time.monotonic() - self._last)
             if wait > 0:
                 time.sleep(wait)
             self._last = time.monotonic()
-            r = self._session.get(url, timeout=60)
+            try:
+                r = self._session.get(url, timeout=60)
+            except requests.RequestException:
+                time.sleep(delay)
+                delay *= 2
+                continue
             if r.status_code == 404:
                 raise SecError(f"not found: {url}")
             if r.status_code in (429, 500, 502, 503, 504):
                 time.sleep(delay)
                 delay *= 2
                 continue
-            r.raise_for_status()
-            return r.json()
-        raise SecError(f"SEC kept refusing {url} (rate limited or down)")
+            if r.status_code >= 400:
+                raise SecError(f"SEC refused {url} (HTTP {r.status_code})")
+            return r
+        raise SecError(f"SEC kept refusing {url} (rate limited, down or unreachable)")
+
+    def _http_get(self, url: str) -> dict:
+        try:
+            return self._get(url).json()
+        except ValueError as e:
+            raise SecError(f"SEC sent something that is not JSON for {url}") from e
 
     def _cached(self, name: str, url: str, max_age_h: float) -> dict:
         path = self.cache / f"{name}.json.gz"
@@ -113,25 +126,7 @@ class SecClient:
         return body
 
     def _fetch_text(self, url: str) -> str:
-        if self._session is None:
-            self._session = requests.Session()
-            self._session.headers.update({"User-Agent": self.ua, "Accept-Encoding": "gzip, deflate"})
-        delay = 1.0
-        for _ in range(5):
-            wait = self._min_interval - (time.monotonic() - self._last)
-            if wait > 0:
-                time.sleep(wait)
-            self._last = time.monotonic()
-            r = self._session.get(url, timeout=60)
-            if r.status_code == 404:
-                raise SecError(f"not found: {url}")
-            if r.status_code in (429, 500, 502, 503, 504):
-                time.sleep(delay)
-                delay *= 2
-                continue
-            r.raise_for_status()
-            return r.text
-        raise SecError(f"SEC kept refusing {url} (rate limited or down)")
+        return self._get(url).text
 
     def frame(self, concept: str, unit: str, period: str, taxonomy: str = "us-gaap") -> list[dict]:
         """One concept for every company for one period, e.g. ("OperatingIncomeLoss", "USD", "CY2025")."""

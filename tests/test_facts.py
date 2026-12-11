@@ -103,3 +103,59 @@ def test_ttm_ignores_figures_far_older_than_latest_balance_sheet():
     f = extract(cf)
     assert f.ttm("interest_expense") is None
     assert f.annual("interest_expense") == [("2022-12-31", 9)]
+
+
+def test_reverse_split_uses_the_latest_period_not_a_sum_across_the_split():
+    cf = company(
+        {"WeightedAverageNumberOfDilutedSharesOutstanding": ("shares", [
+            fact(100e6, "2025-12-31", "2025-01-01", filed="2026-02-20"),          # before a 1:10 reverse split
+            fact(10e6, "2026-09-30", "2026-01-01", form="10-Q", fp="Q3"),
+            fact(10e6, "2025-09-30", "2025-01-01", form="10-Q", fp="Q3", filed="2026-11-05"),
+        ])},
+        dei={"EntityCommonStockSharesOutstanding": ("shares", [fact(10e6, "2026-11-01")])},
+    )
+    f = extract(cf)
+    assert f.shares() == 10e6 and f.data_problem is None
+
+
+def test_reverse_split_after_the_last_report_is_flagged_not_priced_on_the_old_count():
+    cf = company(
+        {"WeightedAverageNumberOfDilutedSharesOutstanding": ("shares", [
+            fact(100e6, "2026-09-30", "2026-07-01", form="10-Q", fp="Q3"),
+        ])},
+        dei={"EntityCommonStockSharesOutstanding": ("shares", [fact(10e6, "2026-11-01")])},
+    )
+    f = extract(cf)
+    assert f.shares() is None
+    assert "share count" in f.data_problem
+
+
+def test_latest_diluted_average_backs_up_a_one_class_cover_page_only_when_current():
+    cf = company(
+        {"WeightedAverageNumberOfDilutedSharesOutstanding": ("shares", [
+            fact(100e6, "2026-09-30", "2026-07-01", form="10-Q", fp="Q3"),
+        ])},
+        dei={"EntityCommonStockSharesOutstanding": ("shares", [fact(100e6, "2026-11-01")])},
+    )
+    f = extract(cf)
+    assert f.shares() == 100e6 and f.data_problem is None
+
+
+def test_dual_class_cover_page_counts_are_added_up():
+    cf = company(
+        {"WeightedAverageNumberOfDilutedSharesOutstanding": ("shares", [
+            fact(100e6, "2026-09-30", "2026-07-01", form="10-Q", fp="Q3"),
+        ])},
+        dei={"EntityCommonStockSharesOutstanding": ("shares", [
+            fact(40e6, "2026-11-01"), fact(60e6, "2026-11-01"),
+        ])},
+    )
+    f = extract(cf)
+    assert f.shares() == 100e6 and f.data_problem is None
+
+
+def test_figures_in_a_foreign_currency_are_not_read_as_dollars():
+    cf = company({"Revenues": ("CNY", [fact(7e9, "2025-12-31", "2025-01-01")])})
+    f = extract(cf)
+    assert f.ttm("revenue") is None
+    assert "CNY" in f.data_problem

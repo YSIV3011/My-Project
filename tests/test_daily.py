@@ -116,3 +116,41 @@ def test_finalize_writes_one_line_and_what_would_change_for_every_stock(tmp_path
     assert by["FAL"]["one_line"].startswith("Watch:") and by["FAL"]["gate"]["kind"] == "watch"
     assert by["AAA"]["one_line"].startswith("Buy candidate:") and by["AAA"]["would_change"]
     assert by["HLD"]["one_line"].startswith("Hold:")
+
+
+def test_a_day_without_a_screen_neither_drops_nor_resets_ideas():
+    from valuehunter.daily import track_books
+    h = {}
+    for day, px, screened in (("2026-12-01", 10.0, True), ("2026-12-02", 6.0, True),
+                              ("2026-12-03", 6.0, False), ("2026-12-04", 6.1, True)):
+        r = review([idea("AAA", price=px)])
+        if not screened:
+            r["opportunities"] = None
+        ch = changes(r, h, day)
+        if not screened:
+            assert not [c for c in ch if c["kind"] in ("dropped_idea", "new_idea")]
+        if day == "2026-12-04":
+            assert not [c for c in ch if c["kind"] == "new_idea"]
+        record(h, r, day)
+        track_books(h, r, day)
+    rec = h["ideas"]["AAA"]
+    assert rec["first_date"] == "2026-12-01" and rec["first_price"] == 10.0
+    assert h["books"]["ours"]["AAA"]["first_price"] == 10.0
+
+
+def test_an_idea_flagged_again_keeps_its_earlier_loss_in_the_track_record():
+    h = {}
+    record(h, review([idea("AAA", price=10.0)]), "2026-12-01")
+    record(h, review([idea("AAA", price=7.0)]), "2026-12-02")
+    record(h, review([]), "2026-12-03")                       # dropped
+    record(h, review([idea("AAA", price=6.0)]), "2026-12-04")  # flagged again
+    record(h, review([idea("AAA", price=6.6)]), "2026-12-05")
+    rows = sorted((r["from"], r["return"]) for r in scorecard(h)["rows"] if r["ticker"] == "AAA")
+    assert rows == [("2026-12-01", pytest.approx(-0.3)), ("2026-12-04", pytest.approx(0.1))]
+
+
+def test_a_corrupt_history_file_starts_fresh_instead_of_crashing(tmp_path):
+    (tmp_path / "history.json").write_text("null")
+    finalize(review([idea("AAA")]), tmp_path, PROFILES["aggressive"], today="2026-12-10")
+    (tmp_path / "history.json").write_text("{not json")
+    finalize(review([idea("AAA")]), tmp_path, PROFILES["aggressive"], today="2026-12-11")

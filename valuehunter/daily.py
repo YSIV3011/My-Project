@@ -23,8 +23,30 @@ BIG_MOVE = 0.07           # a price move worth mentioning between reviews
 
 
 def load_json(path: str | Path, default):
+    """A missing, empty or damaged file gives the default: losing a day's memory beats losing the review."""
     p = Path(path)
-    return json.loads(p.read_text()) if p.exists() and p.stat().st_size else default
+    if not (p.exists() and p.stat().st_size):
+        return default
+    try:
+        data = json.loads(p.read_text())
+    except ValueError:
+        return default
+    return data if isinstance(data, type(default)) else default
+
+
+EPISODE_KEYS = ("first_date", "first_price", "first_spy", "last_date", "last_price", "last_spy",
+                "dropped_date", "drop_reason")
+
+
+def _reopen(rec: dict, fresh: dict) -> dict:
+    """An idea flagged again after it was dropped: keep the closed round trip, then start a new one."""
+    past = rec.get("past", []) + [{k: rec[k] for k in EPISODE_KEYS if k in rec}]
+    return {**fresh, "past": past}
+
+
+def _episodes(rec: dict):
+    yield from rec.get("past", [])
+    yield rec
 
 
 def update_ledger(ledger: dict, notes: dict, today: str) -> dict:
@@ -98,15 +120,18 @@ def changes(review: dict, history: dict, today: str) -> list[dict]:
         return [{"kind": "first", "text": "First review: from tomorrow this panel shows what changed."}]
     prev = history["days"][days[-1]]
     out = []
+    screened = review.get("opportunities") is not None
     ideas_now = {o["ticker"]: o for o in review.get("opportunities") or []}
-    ideas_prev = prev.get("ideas", {})
-    for t, o in ideas_now.items():
+    # compare ideas with the last day that had a screen; a day without one says nothing about ideas
+    ideas_prev = next((history["days"][d]["ideas"] for d in reversed(days)
+                       if history["days"][d].get("ideas") is not None), {}) if screened else {}
+    for t, o in (ideas_now.items() if screened else ()):
         if t not in ideas_prev:
             o["changed"] = True
             out.append({"kind": "new_idea", "ticker": t,
                         "text": f"New idea: {t} ({o.get('name', '')}) trades {o['mos']:.0%} below its estimated value"})
     aside = {x["ticker"] for x in review.get("set_aside") or []}
-    for t, rec in ideas_prev.items():
+    for t, rec in (ideas_prev.items() if screened else ()):
         if t in ideas_now:
             continue
         why = "set aside after the news check" if t in aside else "no longer passes the checks (price, value or risk moved)"
@@ -153,16 +178,23 @@ def record(history: dict, review: dict, today: str) -> dict:
         day["ideas"][o["ticker"]] = {"price": o.get("price"), "base": o["valuation"].get("base"),
                                      "score": o.get("rank_score", o.get("score")), "verdict": o.get("research_verdict")}
     history.setdefault("days", {})[today] = day
+    if review.get("opportunities") is None:   # no screen today (no price feed): ideas carry over untouched
+        day["ideas"] = None
+        return history
     log = history.setdefault("ideas", {})
     for t, d in day["ideas"].items():
         rec = log.get(t)
         if rec is None or rec.get("status") == "dropped":
-            log[t] = {"name": next((o.get("name") for o in review["opportunities"] if o["ticker"] == t), ""),
-                      "first_date": today, "first_price": d["price"], "first_spy": bench, "status": "active"}
-            rec = log[t]
+            fresh = {"name": next((o.get("name") for o in review["opportunities"] if o["ticker"] == t), ""),
+                     "first_date": today, "first_price": d["price"], "first_spy": bench, "status": "active"}
+            rec = log[t] = fresh if rec is None else _reopen(rec, fresh)
         rec.update(last_date=today, last_price=d["price"], last_spy=bench)
     for t in [t for t, rec in log.items() if rec.get("first_date") == today and t not in day["ideas"]]:
-        del log[t]                                   # flagged and set aside on the same day: never an idea
+        if log[t].get("past"):                       # flagged again and set aside the same day: back to closed
+            log[t] = {**log[t]["past"][-1], "name": log[t].get("name", ""), "status": "dropped",
+                      "past": log[t]["past"][:-1]}
+        else:
+            del log[t]                               # flagged and set aside on the same day: never an idea
     for t, rec in log.items():
         if rec.get("status") == "active" and t not in day["ideas"]:
             aside = any(x["ticker"] == t for x in review.get("set_aside") or [])
@@ -177,10 +209,14 @@ def _book_update(book: dict, picks: dict[str, float], spy, today: str) -> None:
     for t, price in picks.items():
         rec = book.get(t)
         if rec is None or rec.get("status") == "dropped":
-            rec = book[t] = {"first_date": today, "first_price": price, "first_spy": spy, "status": "active"}
+            fresh = {"first_date": today, "first_price": price, "first_spy": spy, "status": "active"}
+            rec = book[t] = fresh if rec is None else _reopen(rec, fresh)
         rec.update(last_date=today, last_price=price, last_spy=spy)
     for t in [t for t, r in book.items() if r.get("first_date") == today and t not in picks]:
-        del book[t]                                  # picked and unpicked on the same day: never held
+        if book[t].get("past"):
+            book[t] = {**book[t]["past"][-1], "status": "dropped", "past": book[t]["past"][:-1]}
+        else:
+            del book[t]                              # picked and unpicked on the same day: never held
     for r in book.values():
         if r["status"] == "active" and r["last_date"] != today:
             r.update(status="dropped", dropped_date=today)
@@ -189,6 +225,8 @@ def _book_update(book: dict, picks: dict[str, float], spy, today: str) -> None:
 def track_books(history: dict, review: dict, today: str) -> None:
     """Two paper books from the same candidates: our top 5 that pass the plan's gates, and the top 5 by
     Greenblatt's Magic Formula. Each pick is priced from the day it enters to the day it leaves."""
+    if review.get("opportunities") is None:   # no screen today: the books stand as they were
+        return
     spy = (review.get("benchmark") or {}).get("price")
     plan = review.get("plan") or {}
     blocked = {x["ticker"] for x in (plan.get("watch") or []) + (plan.get("held_back") or [])}
@@ -203,8 +241,9 @@ def track_books(history: dict, review: dict, today: str) -> None:
 
 
 def _book_summary(book: dict) -> dict:
-    rets = [r["last_price"] / r["first_price"] - 1 for r in book.values() if r.get("first_price")]
-    spys = [r["last_spy"] / r["first_spy"] - 1 for r in book.values() if r.get("first_spy") and r.get("last_spy")]
+    eps = [e for r in book.values() for e in _episodes(r)]
+    rets = [r["last_price"] / r["first_price"] - 1 for r in eps if r.get("first_price") and r.get("last_price")]
+    spys = [r["last_spy"] / r["first_spy"] - 1 for r in eps if r.get("first_spy") and r.get("last_spy")]
     return {"picks": len(rets), "avg_return": round(sum(rets) / len(rets), 4) if rets else None,
             "avg_spy": round(sum(spys) / len(spys), 4) if spys else None}
 
@@ -213,14 +252,16 @@ def scorecard(history: dict) -> dict | None:
     """Every idea scored from the day it was flagged to today (or to the day it was dropped),
     against the S&P 500 (SPY) over the same days."""
     rows = []
-    for t, r in (history.get("ideas") or {}).items():
+    episodes = [(t, rec.get("name", ""), e) for t, rec in (history.get("ideas") or {}).items()
+                for e in _episodes(rec)]
+    for t, name, r in episodes:
         if not (r.get("first_price") and r.get("last_price")):
             continue
         ret = r["last_price"] / r["first_price"] - 1
         spy = (r["last_spy"] / r["first_spy"] - 1) if r.get("first_spy") and r.get("last_spy") else None
-        rows.append({"ticker": t, "name": r.get("name", ""), "from": r["first_date"], "to": r["last_date"],
-                     "status": r["status"], "return": round(ret, 4), "spy": None if spy is None else round(spy, 4),
-                     "beat": None if spy is None else ret > spy})
+        rows.append({"ticker": t, "name": name, "from": r["first_date"], "to": r["last_date"],
+                     "status": r.get("status", "dropped"), "return": round(ret, 4),
+                     "spy": None if spy is None else round(spy, 4), "beat": None if spy is None else ret > spy})
     if not rows:
         return None
     n = len(rows)

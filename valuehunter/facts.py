@@ -125,12 +125,32 @@ def _dedupe(facts: list[dict]) -> dict[tuple, dict]:
     return out
 
 
-def _units(entry: dict) -> list[dict]:
+SHARE_KEYS = {"diluted_shares_avg", "shares_outstanding"}
+
+
+def _units(entry: dict, want: str = "USD") -> tuple[list[dict], str | None]:
+    """The facts in the unit we can use, and the other unit's name when only that one is reported.
+    Money in any currency but dollars is never read as dollars."""
     units = entry.get("units", {})
-    for u in ("USD", "shares"):
-        if u in units:
-            return units[u]
-    return next(iter(units.values()), [])
+    if want in units:
+        return units[want], None
+    return [], next(iter(units), None)
+
+
+def _cover_shares(facts: list[dict]) -> dict[str, float]:
+    """Cover-page share counts by date. Companies with several share classes report one count per
+    class for the same date and filing: those are added up. A later filing replaces an earlier one."""
+    by_end: dict[str, tuple[str, dict[str, set]]] = {}
+    for f in facts:
+        if "val" not in f or "end" not in f:
+            continue
+        filed, accn = f.get("filed", ""), f.get("accn", "")
+        cur = by_end.get(f["end"])
+        if cur is None or filed > cur[0]:
+            by_end[f["end"]] = (filed, {accn: {float(f["val"])}})
+        elif filed == cur[0]:
+            cur[1].setdefault(accn, set()).add(float(f["val"]))
+    return {end: max(sum(v) for v in groups.values()) for end, (_, groups) in by_end.items()}
 
 
 @dataclass
@@ -141,6 +161,7 @@ class Fundamentals:
     dei_shares: dict[str, float] = field(default_factory=dict)
     investment_company: bool = False  # funds and business development companies report "net investment income"
     partnership: bool = False         # a listed limited partnership: K-1s, and extra US withholding for non-US owners
+    currency: str | None = None       # set when figures are reported in a currency other than dollars
 
     # ---- durations -------------------------------------------------------
     def annual(self, key: str) -> list[tuple[str, float]]:
@@ -221,7 +242,13 @@ class Fundamentals:
             total = (at("debt_noncurrent") or 0.0) + (at("debt_current") or 0.0)
         return total + short
 
-    def shares(self) -> float | None:
+    def _latest_diluted(self) -> float | None:
+        """The most recent period's diluted average share count (never a sum across periods,
+        which would mix counts from before and after a split)."""
+        pts = [(e, -_days(st, e), v) for (st, e), v in self.series.get("diluted_shares_avg", {}).items() if st]
+        return max(pts)[2] if pts else None
+
+    def _share_counts(self) -> tuple[float | None, float | None]:
         cands: list[tuple[str, int, float]] = []
         if self.dei_shares:
             d = max(self.dei_shares)
@@ -229,14 +256,31 @@ class Fundamentals:
         d = self.latest_date("shares_outstanding")
         if d:
             cands.append((d, 0, self._instants("shares_outstanding")[d]))
-        best = max(cands)[2] if cands else None
-        diluted = self.ttm("diluted_shares_avg")
-        if annual := self.annual("diluted_shares_avg"):
-            diluted = annual[-1][1] if diluted is None else diluted
-        # multi-class companies often report one class only on the cover page
-        if diluted and (best is None or best < 0.5 * diluted):
-            return diluted
-        return best
+        return (max(cands)[2] if cands else None), self._latest_diluted()
+
+    def _shares_conflict(self) -> bool:
+        best, diluted = self._share_counts()
+        # under half the diluted count: a reverse split since the last report, or a cover page that
+        # lists one share class only. The two cannot be told apart from the data, so neither is trusted.
+        return bool(best and diluted and best < 0.5 * diluted)
+
+    def shares(self) -> float | None:
+        if self._shares_conflict():
+            return None
+        best, diluted = self._share_counts()
+        return best or diluted
+
+    @property
+    def data_problem(self) -> str | None:
+        """Why the figures can't be trusted as they stand, in plain words; None when they can."""
+        if self.currency:
+            return f"Reports its figures in {self.currency}, not dollars: not valued, to avoid comparing a dollar price with foreign-currency figures."
+        if self._shares_conflict():
+            best, diluted = self._share_counts()
+            return (f"The share count is unclear ({best / 1e6:,.1f}M on the latest cover page against "
+                    f"{diluted / 1e6:,.1f}M in the last report): a reverse split or several share classes. "
+                    "Not valued: check the latest filing.")
+        return None
 
 
 PARTNERSHIP_NAME = re.compile(r"(\bL\.?\s?P\.?|\bLIMITED PARTNERSHIP)\s*$", re.I)
@@ -256,7 +300,10 @@ def extract(companyfacts: dict) -> Fundamentals:
         merged: dict[tuple, float] = {}
         for concept in reversed(concepts):  # higher priority overwrites
             if concept in gaap:
-                for k, f in _dedupe(_units(gaap[concept])).items():
+                facts_, other = _units(gaap[concept], "shares" if key in SHARE_KEYS else "USD")
+                if other and other != "shares" and key not in SHARE_KEYS and not facts_:
+                    out.currency = out.currency or other
+                for k, f in _dedupe(facts_).items():
                     merged[k] = float(f["val"])
         if merged:
             out.series[key] = merged
@@ -264,6 +311,5 @@ def extract(companyfacts: dict) -> Fundamentals:
     out.partnership = is_partnership(out.name)
     dei = facts.get("dei", {})
     if DEI_SHARES in dei:
-        for (_, end), f in _dedupe(_units(dei[DEI_SHARES])).items():
-            out.dei_shares[end] = float(f["val"])
+        out.dei_shares = _cover_shares(_units(dei[DEI_SHARES], "shares")[0])
     return out
