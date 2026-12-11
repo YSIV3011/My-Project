@@ -209,3 +209,11 @@ def test_a_holding_that_fell_20pct_since_its_news_check_is_rechecked_before_addi
     plan = make_plan(r["portfolio"], [], PROFILES["aggressive"])
     assert not plan["moves"]
     assert any(x["ticker"] == "DROP" and "25%" in x["reason"] for x in plan["held_back"])
+
+
+def test_history_from_before_the_two_review_rule_makes_every_move_wait_once(tmp_path):
+    import json
+    (tmp_path / "history.json").write_text(json.dumps({"days": {"2026-12-10": {"positions": {}, "ideas": {}}}}))
+    r = review([], positions=[_held(band="low")])
+    finalize(r, tmp_path, PROFILES["aggressive"], today="2026-12-11")
+    assert r["plan"]["moves"] == [] and [m["ticker"] for m in r["plan"]["pending"]] == ["HELD"]

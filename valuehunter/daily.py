@@ -335,9 +335,10 @@ def rejudge(review: dict, p: Profile) -> None:
 
 
 def _last_proposals(history: dict, today: str) -> dict | None:
-    """Yesterday's proposed moves, or None when there is no earlier review that recorded them."""
+    """Yesterday's proposed moves; None only for the very first review."""
     days = sorted(d for d in history.get("days", {}) if d < today)
-    return history["days"][days[-1]].get("proposed") if days else None
+    # an earlier review without proposals (from before this rule) confirms nothing: every move waits once
+    return history["days"][days[-1]].get("proposed", {}) if days else None
 
 
 def explain_all(review: dict, p: Profile) -> None:
