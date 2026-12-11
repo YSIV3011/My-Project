@@ -57,17 +57,22 @@ disagree, the app shows it; where a simple published rule beats us, the scorecar
 
 | Method | What it found | How it shaped a rule here |
 |---|---|---|
-| Greenblatt, *The Little Book That Beats the Market* (2005): the Magic Formula | Ranking by cheapness (EBIT/EV) plus return on capital beat the market over long periods | One of six checks on every stock, and the benchmark book: our top 5 against the formula's top 5 against the S&P 500 |
+| Greenblatt, *The Little Book That Beats the Market* (2005): the Magic Formula | Ranking by cheapness (EBIT/EV) plus return on capital beat the market over long periods | One of six checks on every stock, and the benchmark: the formula ranked across the whole market on Greenblatt's definitions, its top 5 bought monthly and held a year, against our top 5 and the S&P 500 |
 | Piotroski, *Journal of Accounting Research* (2000): the F-score | Among cheap stocks, improving fundamentals separated winners from losers | Feeds conviction, the add rule and a check |
 | Gray & Carlisle, *Quantitative Value* (2012) | EBIT/TEV was the best single price measure; screening out likely manipulators (Beneish M-score) and high accruals helped | EV/EBIT in the screen, Beneish and accruals as red flags, and a check |
-| Morningstar fair value and uncertainty rating | The margin of safety should widen with the uncertainty of the estimate | Required discount of 20, 30, 40 or 50% by uncertainty band |
-| Asness, Moskowitz & Pedersen, *Value and Momentum Everywhere* (2013) | Value and momentum work in every market and work best together | Trend gate: a cheap stock still falling waits on a watch list until it turns |
+| Morningstar fair value and uncertainty rating | The margin of safety should widen with the uncertainty of the estimate | Required discount of 20, 30, 40 or 50% by uncertainty band, and sell lines of 25, 35, 55 or 75% above value |
+| Asness, Moskowitz & Pedersen, *Value and Momentum Everywhere* (2013) | Value and momentum work in every market and work best together | Trend gate: a cheap stock below its 200-day average with negative 12-1 month momentum waits until either recovers |
 | Arnott, Harvey, Kalesnik & Linnainmaa (2021) | Treating research spending as an investment repaired much of value's recent weakness | Research spending capitalised over 5 years in profits, margins and return on capital |
 | Frazzini, Kabiller & Pedersen, *Buffett's Alpha* (2018) | Buffett's record is largely cheap, safe, high-quality stocks held with discipline | Quality and safety check: high return on capital, modest debt, low beta |
 | Sloan (1996); Lakonishok & Lee (2001) | High accruals predict weaker returns; clustered insider buying predicts better ones | Accounting flags and insider signals in the evidence and the brief |
+| Chan, Karceski & Lakonishok, *The Level and Persistence of Growth Rates* (2003) | Past sales growth barely predicts future growth | Past growth fades halfway to the long-run rate; returns on new investment fade to at most 15% in the terminal value |
+| Altman (1968; Z'' 1995) | Balance-sheet ratios predict bankruptcy; manufacturers and other companies need different models | Distress test: Z for manufacturers, Z'' for everyone else, each with its own cut-offs |
+| Greenwald et al., *Value Investing: From Graham to Buffett and Beyond* (2001) | Earnings power should be measured on normal, not peak, conditions | Cyclical industries valued on 5-year average sales, never above earnings power |
+| Small value stocks in 2008-09 (Fama-French data) | Cheap small companies fell 40-55% together | Stress loss per stock (model bad case, 1.5x yearly swing, 35% under $2B), portfolio kept within 35%, small companies capped at 12% |
 
 The dated list of every change to the method, with its reason and evidence, is in
-`valuehunter/method_log.py` and in the app.
+`valuehunter/method_log.py` and in the app. On 11 December 2026 two independent reviews (one of
+the code, one of the method against these papers) led to the changes dated that day.
 
 ## Use it
 
