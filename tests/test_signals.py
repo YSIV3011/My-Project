@@ -84,3 +84,11 @@ def test_short_history_has_no_trend_gate():
     from valuehunter.signals import trend
     t = trend([(f"d{i:03d}", 10.0 + i * 0.01) for i in range(120)])
     assert t["ma200"] is None and t["downtrend"] is None and t["ma50"] is not None
+
+
+def test_a_short_bounce_is_not_a_turn():
+    from valuehunter.signals import trend
+    falling = [(f"d{i:03d}", 100 - i * 0.2) for i in range(260)]
+    bounce = falling[:-8] + [(f"b{i}", 50 + i * 0.9) for i in range(8)]   # back above the 50-day, not the 200-day
+    t = trend(bounce)
+    assert t["downtrend"] is True and t["turned"] is False

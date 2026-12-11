@@ -56,8 +56,8 @@ def test_watch_listed_idea_names_the_level_to_wait_for():
             "gate": {"kind": "watch", "reason": "Still falling"},
             "signals": {"trend": {"ma50": 13.5, "ma200": 15.0, "downtrend": True, "turned": False}}}
     line = one_line(idea, "idea")
-    assert line.startswith("Watch:") and "$13.50" in line and short(line)
-    assert any("$13.50" in w for w in would_change(idea, "idea"))
+    assert line.startswith("Watch:") and "$15.00" in line and short(line)
+    assert any("$15.00" in w for w in would_change(idea, "idea"))
 
 
 def test_held_back_idea_says_what_price_would_do():

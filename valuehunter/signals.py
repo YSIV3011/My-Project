@@ -273,11 +273,16 @@ def trend(closes: list[tuple[str, float]], bench: list[tuple[str, float]] | None
             if var > 0:
                 r["beta"] = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / var
     r["falling_knife"] = r["ret_3m"] < -0.30 and r["ret_1m"] < -0.10
-    # trend gate (value + momentum): still falling = below the 200-day average and lower than 3 months
-    # ago; turned = back above the 50-day average
+    # trend gate (value + momentum, Asness, Moskowitz & Pedersen 2013): still falling = below the 200-day
+    # average with negative 12-1 month momentum; turned = either one has recovered. A bounce back above
+    # the 50-day average alone is not a turn.
     r["ma50"] = mean(px[-50:]) if len(px) >= 50 else None
     r["ma200"] = mean(px[-200:]) if len(px) >= 200 else None
-    r["downtrend"] = None if r["ma200"] is None else (last < r["ma200"] and last < back(63))
-    r["turned"] = None if r["ma50"] is None else last > r["ma50"]
+    mom = r.get("momentum_12_1")
+    if r["ma200"] is None or mom is None:
+        r["downtrend"] = r["turned"] = None
+    else:
+        r["downtrend"] = last < r["ma200"] and mom < 0
+        r["turned"] = not r["downtrend"]
     r["weekly"] = [[d, round(c, 4)] for d, c in closes[-260::5]]
     return {k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()}

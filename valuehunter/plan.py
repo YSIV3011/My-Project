@@ -56,8 +56,8 @@ def trend_hold(item: dict) -> str | None:
     t = ((item.get("signals") or {}).get("trend")) or {}
     if not (t.get("downtrend") and not t.get("turned")):
         return None
-    return (f"Still falling: below its 200-day average (${t['ma200']:,.2f}) and lower than 3 months ago. "
-            f"Waiting for it to climb back above its 50-day average (${t['ma50']:,.2f}).")
+    return (f"Still falling: below its 200-day average (${t['ma200']:,.2f}) and down over the past year. "
+            f"Waiting for it to climb back above its 200-day average, or for its 12-month trend to turn up.")
 
 
 def discount_hold(item: dict) -> str | None:

@@ -39,9 +39,10 @@ def _gated(item: dict) -> str | None:
     gate = item.get("gate") or {}
     _, _, base, _, _, mos = _parts(item)
     if gate.get("kind") == "watch":
-        ma50 = ((item.get("signals") or {}).get("trend") or {}).get("ma50")
+        ma200 = ((item.get("signals") or {}).get("trend") or {}).get("ma200")
         cheap = f"{mos:.0%} below our value" if mos is not None else "cheap"
-        wait = f"Wait until it climbs back above {_m(ma50)}, its 50-day average." if ma50 else "Wait for it to turn."
+        wait = (f"Wait until it climbs back above {_m(ma200)}, its 200-day average, or its 12-month trend turns up."
+                if ma200 else "Wait for it to turn.")
         return f"Watch: {cheap}, but still falling. {wait}"
     if gate.get("kind") == "held_back":
         return f"Wait: {_first_words(gate.get('reason') or 'held back by a portfolio rule', 26)}."
@@ -104,9 +105,10 @@ def would_change(item: dict, kind: str, p: Profile | None = None) -> list[str]:
     gate = item.get("gate") or {}
     out: list[str] = []
     if gate.get("kind") == "watch":
-        ma50 = ((item.get("signals") or {}).get("trend") or {}).get("ma50")
-        if ma50:
-            out.append(f"It climbs back above {_m(ma50)}, its 50-day average: the fall has likely ended")
+        ma200 = ((item.get("signals") or {}).get("trend") or {}).get("ma200")
+        if ma200:
+            out.append(f"It climbs back above {_m(ma200)}, its 200-day average, or its 12-month trend turns up: "
+                       "the fall has likely ended")
     elif gate.get("kind") == "held_back":
         need = (item.get("uncertainty") or {}).get("required")
         if need and base and "discount" in (gate.get("reason") or ""):
