@@ -110,7 +110,7 @@ def target_weight(pos: dict, p: Profile) -> float:
         return 0.0
     if act == "TRIM":
         if price and base and price > base:
-            return round(min(w / 2, position_cap(pos, p)) * 200) / 200
+            return min(w, round(position_cap(pos, p) / 2 * 200) / 200)   # a fixed target: no repeated halving
         if down is not None and down > p.max_loss:
             return min(w, p.small_position)
         return min(w, position_cap(pos, p))
@@ -141,9 +141,33 @@ def _summary(rows: list[tuple[float, dict]], cash_w: float, p: Profile) -> dict:
             "largest_position": round(biggest, 4), "cash": round(cash_w, 4), "valued_share": round(covered, 4)}
 
 
-def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile) -> dict | None:
+FAMILY = {"sell": "reduce", "trim": "reduce", "add": "increase", "buy": "increase"}
+
+
+def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile,
+              confirm: dict | None = None) -> dict | None:
+    """The plan. With `confirm` (yesterday's proposals, ticker -> "reduce"/"increase"), a move is made only
+    when yesterday proposed the same kind of move: one day's noise never triggers a trade. The rest wait
+    in "pending". "proposed" is today's ungated plan, for tomorrow's check."""
+    plan = _plan(portfolio, opportunities, p, None)
+    if plan is None:
+        return None
+    proposed = {m["ticker"]: FAMILY[m["move"]] for m in plan["moves"]}
+    if confirm is None:
+        return {**plan, "pending": [], "proposed": proposed}
+    allowed = {t for t, f in proposed.items() if confirm.get(t) == f}
+    gated = _plan(portfolio, opportunities, p, allowed)
+    pending = [{**m, "why": "Suggested for the first time today: shown as a move if the next review agrees. "
+                            + (m.get("why") or "")}
+               for m in plan["moves"] if m["ticker"] not in allowed]
+    return {**gated, "pending": pending, "proposed": proposed}
+
+
+def _plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profile,
+          allowed: set | None) -> dict | None:
     if not portfolio or not portfolio.get("total_value"):
         return None
+    ok = (lambda t: True) if allowed is None else (lambda t: t in allowed)
     total = portfolio["total_value"]
     positions = portfolio.get("positions") or []
     cash_w = portfolio.get("cash_weight") or 0.0
@@ -152,6 +176,8 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
     for pos in positions:
         w = pos.get("weight") or 0.0
         t = target_weight(pos, p)
+        if t < w - 0.0049 and not ok(pos["ticker"]):
+            t = w
         pos["target_weight"] = t
         before.append((w, pos))
         if t < w - 0.0049:
@@ -180,6 +206,8 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
             continue
         if need > 0.0049 and free > 0 and trend_hold(pos):
             watch.append({"ticker": pos["ticker"], "reason": trend_hold(pos)})
+            continue
+        if need > 0.0049 and free > 0 and not ok(pos["ticker"]):
             continue
         if need > 0.0049 and free > 0:
             take = room(pos, min(need, free))
@@ -213,6 +241,8 @@ def make_plan(portfolio: dict | None, opportunities: list[dict] | None, p: Profi
     for o in ideas:
         if free < p.min_position or new >= p.max_new_positions:
             break
+        if not ok(o["ticker"]):
+            continue
         take = room(o, min(o["suggested_weight"], free))
         if take < p.min_position:
             if min(o["suggested_weight"], free) >= p.min_position:

@@ -30,7 +30,7 @@ def test_conviction_rewards_insider_buying_and_punishes_red_flags():
 
 def test_targets_for_each_verdict():
     assert target_weight({"action": "SELL", "weight": 0.2}, P) == 0
-    assert target_weight({"action": "TRIM", "weight": 0.5, "price": 12, "valuation": {"base": 10}}, P) == 0.2
+    assert target_weight({"action": "TRIM", "weight": 0.5, "price": 12, "valuation": {"base": 10}}, P) == 0.1
     assert target_weight({"action": "TRIM", "weight": 0.3, "price": 8, "valuation": {"base": 10}}, P) == 0.2
     assert target_weight({"action": "HOLD", "weight": 0.1}, P) == 0.1
 
@@ -145,3 +145,22 @@ def test_small_company_held_above_12pct_is_trimmed():
     v = NS(method="earnings", base=14.0, bear=8.0, bull=18.0, margin_of_safety=0.29, upside=0.4, downside=0.2,
            reward_risk=2.0, notes=[])
     assert judge(s, v, 0.15, P).action == "TRIM"
+
+
+def test_trim_for_price_goes_to_a_fixed_target_not_half_each_time():
+    pos = {**item(base=10, bear=8, bull=20, price=12), "action": "TRIM", "weight": 0.30, "market_cap": 50e9}
+    assert target_weight(pos, P) == pytest.approx(0.10)       # half the position cap
+    pos["weight"] = 0.08
+    assert target_weight(pos, P) == pytest.approx(0.08)       # already below the target: no further trims
+
+
+def test_moves_wait_for_a_second_review_in_a_row():
+    pos = {**item(ticker="OLD", base=10, bear=8, bull=20, price=12), "action": "SELL", "weight": 0.5, "value": 500}
+    idea = item(ticker="NEW", market_cap=50e9, research_verdict="ok")
+    pf = {"total_value": 1000, "cash_weight": 0.5, "positions": [pos]}
+    first = make_plan(pf, [dict(idea)], P, confirm={})
+    assert first["moves"] == []
+    assert {x["ticker"] for x in first["pending"]} == {"OLD", "NEW"}
+    assert first["proposed"] == {"OLD": "reduce", "NEW": "increase"}
+    second = make_plan(pf, [dict(idea)], P, confirm=first["proposed"])
+    assert {m["ticker"] for m in second["moves"]} == {"OLD", "NEW"} and second["pending"] == []

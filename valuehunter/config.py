@@ -16,7 +16,11 @@ class Profile:
     growth_floor: float = -0.05
     scenario_spread: float = 0.04     # bull / bear growth = base +/- this
     # verdicts for holdings
-    sell_premium: float = 0.15        # SELL when price is this far above base value
+    sell_premium: float = 0.35        # SELL when price is this far above base value (uncertainty unknown)
+    # Morningstar's 1-star premiums: the less certain the estimate, the further above it before selling
+    sell_premiums: dict = field(default_factory=lambda: {"low": 0.25, "medium": 0.35, "high": 0.55,
+                                                         "very high": 0.75})
+    trim_band: float = 0.05           # TRIM only when the price is more than this above the estimated value
     compounder_return_floor: float = 0.08  # ... but only TRIM a high-return business still compounding at this rate
     add_mos: float = 0.25             # ADD when price is at least this far below base value
     min_fscore_add: int = 4

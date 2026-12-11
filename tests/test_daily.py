@@ -154,3 +154,36 @@ def test_a_corrupt_history_file_starts_fresh_instead_of_crashing(tmp_path):
     finalize(review([idea("AAA")]), tmp_path, PROFILES["aggressive"], today="2026-12-10")
     (tmp_path / "history.json").write_text("{not json")
     finalize(review([idea("AAA")]), tmp_path, PROFILES["aggressive"], today="2026-12-11")
+
+
+def _held(t="HELD", price=12.6, band="medium"):
+    return {"ticker": t, "price": price, "weight": 0.15, "value": 150, "action": "SELL", "reasons": ["old"],
+            "warnings": ["Red flag from filings"], "sic": 3577, "sector": "Information Technology",
+            "uncertainty": {"band": band},
+            "valuation": {"base": 10.0, "bear": 9.0, "bull": 20.0, "margin_of_safety": -0.26, "upside": -0.206,
+                          "downside": 0.286, "reward_risk": None, "expected_upside": 0.0, "implied_return": 0.07},
+            "metrics": {"fscore": 6, "altman_z": 3.5, "owner_earnings": 100.0, "market_cap": 50e9}}
+
+
+def test_holdings_are_judged_again_once_their_uncertainty_is_known(tmp_path):
+    r = review([], positions=[_held(band="medium")])            # 26% above value: under medium's 35%
+    finalize(r, tmp_path, PROFILES["aggressive"], today="2026-12-10")
+    pos = r["portfolio"]["positions"][0]
+    assert pos["action"] == "TRIM"
+    assert "Red flag from filings" in pos["warnings"]
+
+
+def test_moves_need_the_same_proposal_on_two_reviews(tmp_path):
+    P_ = PROFILES["aggressive"]
+    r1 = review([], positions=[_held(band="low")])
+    finalize(r1, tmp_path, P_, today="2026-12-10")                # first review ever: no gate
+    assert [m["ticker"] for m in r1["plan"]["moves"]] == ["HELD"]
+    r2 = review([], positions=[_held(band="low")])
+    finalize(r2, tmp_path, P_, today="2026-12-11")                # same proposal again: confirmed
+    assert [m["ticker"] for m in r2["plan"]["moves"]] == ["HELD"]
+    r3 = review([], positions=[_held(band="low", price=9.0)])     # the call changed: nothing to do
+    r3["portfolio"]["positions"][0]["action"] = "HOLD"
+    finalize(r3, tmp_path, P_, today="2026-12-12")
+    r4 = review([], positions=[_held(band="low")])                # sell proposed again after a gap: wait
+    finalize(r4, tmp_path, P_, today="2026-12-13")
+    assert r4["plan"]["moves"] == [] and [m["ticker"] for m in r4["plan"]["pending"]] == ["HELD"]

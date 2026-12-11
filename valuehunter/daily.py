@@ -12,11 +12,14 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 from .config import Profile
 from .explain import one_line, would_change
 from .method_log import METHOD_LOG
 from .plan import conviction, discount_hold, make_plan, trend_hold
+from .sectors import kind as sector_kind
+from .verdict import judge
 
 RECHECK_DAYS = 7          # re-check news on a stock at least this often
 BIG_MOVE = 0.07           # a price move worth mentioning between reviews
@@ -177,6 +180,7 @@ def record(history: dict, review: dict, today: str) -> dict:
     for o in review.get("opportunities") or []:
         day["ideas"][o["ticker"]] = {"price": o.get("price"), "base": o["valuation"].get("base"),
                                      "score": o.get("rank_score", o.get("score")), "verdict": o.get("research_verdict")}
+    day["proposed"] = (review.get("plan") or {}).get("proposed") or {}
     history.setdefault("days", {})[today] = day
     if review.get("opportunities") is None:   # no screen today (no price feed): ideas carry over untouched
         day["ideas"] = None
@@ -276,6 +280,28 @@ def scorecard(history: dict) -> dict | None:
             "rows": rows}
 
 
+def rejudge(review: dict, p: Profile) -> None:
+    """Holdings are first judged before their price history is read. Once the uncertainty rating is known,
+    judge again, so the sell threshold fits how sure the estimate is."""
+    for pos in (review.get("portfolio") or {}).get("positions") or []:
+        v, band = pos.get("valuation") or {}, (pos.get("uncertainty") or {}).get("band")
+        if pos.get("action") == "REVIEW" or v.get("base") is None or not band or not pos.get("price"):
+            continue
+        s = SimpleNamespace(**{**(pos.get("metrics") or {}), "price": pos["price"]})
+        val = SimpleNamespace(**{"growth_investing": False, "implied_return": None, "ronic": None, **v, "notes": []})
+        verdict = judge(s, val, pos.get("weight") or 0.0, p, sic=pos.get("sic"), kind=sector_kind(pos.get("sic")),
+                        band=band)
+        old = pos.get("warnings") or []
+        pos.update(action=verdict.action, reasons=verdict.reasons,
+                   warnings=verdict.warnings + [w for w in old if w not in verdict.warnings])
+
+
+def _last_proposals(history: dict, today: str) -> dict | None:
+    """Yesterday's proposed moves, or None when there is no earlier review that recorded them."""
+    days = sorted(d for d in history.get("days", {}) if d < today)
+    return history["days"][days[-1]].get("proposed") if days else None
+
+
 def explain_all(review: dict, p: Profile) -> None:
     """Mark which stocks the plan's gates held back, then give every stock its plain sentence."""
     plan = review.get("plan") or {}
@@ -302,8 +328,10 @@ def finalize(review: dict, state_dir: str | Path, p: Profile, today: str | None 
     ledger = load_json(state / "research.json", {})
     apply_ledger(review, ledger, today)
     rerank(review)
+    rejudge(review, p)
     review["changes"] = changes(review, history, today)
-    review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p)
+    review["plan"] = make_plan(review.get("portfolio"), review.get("opportunities"), p,
+                               confirm=_last_proposals(history, today))
     if review["plan"]:   # the headline loss is the realistic stress loss, not just the models' bad cases
         review["portfolio"]["bear_case_loss"] = review["plan"]["before"]["bear_case_loss"]
     explain_all(review, p)

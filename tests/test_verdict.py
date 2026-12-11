@@ -25,9 +25,17 @@ def test_sell_when_price_above_bull_value():
     assert "optimistic" in v.reasons[0]
 
 
-def test_sell_when_well_above_base_value():
-    v = judge(snap(price=17), val(price=17), weight=0.05, p=P)
-    assert v.action == "SELL"
+def test_sell_premium_widens_with_uncertainty_as_morningstar_does():
+    # 29% above the estimated value, well short of the optimistic value
+    v = val(base=14, bear=14, bull=30, price=18)
+    assert judge(snap(price=18), v, weight=0.05, p=P, band="low").action == "SELL"       # low: sell above +25%
+    assert judge(snap(price=18), v, weight=0.05, p=P, band="medium").action == "TRIM"    # medium: sell above +35%
+    assert judge(snap(price=18), v, weight=0.05, p=P).action == "TRIM"                   # unknown: medium
+
+
+def test_no_trim_on_a_hair_trigger_just_above_value():
+    v = val(base=14, bear=11, bull=30, price=14.4)                                         # 3% above
+    assert judge(snap(price=14.4), v, weight=0.05, p=P).action == "HOLD"
 
 
 def test_trim_when_near_fair_value():

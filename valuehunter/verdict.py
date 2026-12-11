@@ -41,7 +41,8 @@ def is_financial(sic: int | None) -> bool:
     return sic is not None and 6000 <= sic <= 6799
 
 
-def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | None = None) -> Verdict:
+def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | None = None,
+          band: str | None = None) -> Verdict:
     warnings: list[str] = []
     kind = kind or sector_kind(sic)
     z = getattr(s, "altman_z", None) if uses_altman(sic) else None
@@ -87,9 +88,10 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
     if price >= v.bull:
         peaked = (f"Price {_money(price)} is above even the optimistic value {_money(v.bull)}: "
                   "the market already pays for the best case")
-    elif price > v.base * (1 + p.sell_premium):
+    elif price > v.base * (1 + (prem := p.sell_premiums.get(band, p.sell_premium))):
+        sure = f" (more than the {prem:.0%} allowed for its {band} uncertainty)" if band else ""
         peaked = (f"Price {_money(price)} is {_pct(price / v.base - 1)} above the estimated value "
-                  f"{_money(v.base)}: no margin of safety left, and then some")
+                  f"{_money(v.base)}{sure}: no margin of safety left, and then some")
     if peaked and compounder:
         return Verdict("TRIM", [f"{peaked}. But it earns {ronic:.0%} on new investment and should still return "
                                 f"about {irr:.1%} a year from here, a little under your {p.discount_rate:.0%} hurdle: "
@@ -128,7 +130,7 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
         small = " for a company this size" if cap < p.max_position else ""
         return Verdict("TRIM", [f"Position is {weight:.0%} of the portfolio (limit {cap:.0%}{small}): "
                                 "one bad surprise would hurt too much."], warnings)
-    if price > v.base:
+    if price > v.base * (1 + p.trim_band):
         return Verdict("TRIM", [f"Trading at about fair value ({_pct(price / v.base - 1)} vs the estimated value "
                                 f"{_money(v.base)}): little return left for the risk."], warnings)
 
