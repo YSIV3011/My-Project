@@ -7,6 +7,7 @@ from statistics import mean, median
 from .config import Profile
 from .facts import Fundamentals
 from .metrics import Snapshot, effective_capex, rd_capital
+from .sectors import is_cyclical
 
 
 def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fade_years: int = 5) -> float:
@@ -21,6 +22,7 @@ def dcf_value(cf: float, g: float, r: float, tg: float, high_years: int = 5, fad
 
 
 MAX_REINVEST = 0.8
+TERMINAL_RONIC = 0.15   # forever is long: competition pulls returns on new investment toward the cost of capital
 
 VALUATION_KEYS = ("method", "bear", "base", "bull", "margin_of_safety", "upside", "downside", "reward_risk",
                   "epv", "epv_low", "dcf_base", "dcf_bull", "dcf_bear", "vd_base", "vd_bull", "vd_bear",
@@ -40,7 +42,8 @@ def value_driver(nopat: float, g: float, ronic: float, r: float, tg: float,
         rate = min(rate, MAX_REINVEST * ronic)      # growth can't outrun what reinvested profit can fund
         n *= 1 + rate
         pv += n * (1 - max(rate, 0.0) / ronic) / (1 + r) ** t
-    terminal = n * (1 + tg) * (1 - min(tg / ronic, 1.0)) / (r - tg)
+    term_ronic = min(ronic, max(TERMINAL_RONIC, r))
+    terminal = n * (1 + tg) * (1 - min(tg / term_ronic, 1.0)) / (r - tg)
     return pv + terminal / (1 + r) ** (high_years + fade_years)
 
 
@@ -190,8 +193,8 @@ def _finish(v: Valuation, price: float) -> Valuation:
     return v
 
 
-def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> Valuation:
-    return _after_withholding(_value(f, s, p, kind), f, s, p)
+def value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating", sic: int | None = None) -> Valuation:
+    return _after_withholding(_value(f, s, p, kind, sic), f, s, p)
 
 
 def regular_dividends(f: Fundamentals) -> tuple[float | None, bool]:
@@ -226,7 +229,7 @@ def _after_withholding(v: Valuation, f: Fundamentals, s: Snapshot, p: Profile) -
     return v
 
 
-def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") -> Valuation:
+def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating", sic: int | None = None) -> Valuation:
     v = Valuation(method="none")
     sh = s.shares
     if not sh:
@@ -245,9 +248,19 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
     if s.capex_estimated:
         v.notes.append("Capital spending isn't reported as such: estimated from total investing cash flow or depreciation")
 
-    def nopat_of(m: float) -> float:
-        ebit = m * s.revenue
+    def nopat_of(m: float, rev: float | None = None) -> float:
+        ebit = m * (s.revenue if rev is None else rev)
         return ebit * (1 - p.tax_rate) if ebit > 0 else ebit
+
+    cyclical = is_cyclical(sic)
+    epv_rev = s.revenue
+    if cyclical and s.revenue:
+        sales = [x for _, x in f.annual("revenue")[-5:] if x > 0]
+        if len(sales) >= 3:
+            epv_rev = mean(sales)
+            v.notes.append(f"Cyclical industry: earnings power uses average sales over {len(sales)} years "
+                           f"(${epv_rev / 1e6:,.0f}M) instead of this year's (${s.revenue / 1e6:,.0f}M), and the "
+                           "estimate is capped at earnings power")
 
     # 1. earnings power: normalised margin x current revenue, no growth
     margins = _margins(f)
@@ -264,8 +277,8 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
     epv_bad = None
     if margins and s.revenue:
         for attr, m in (("epv", mean(margins)), ("epv_low", min(margins))):
-            setattr(v, attr, (nopat_of(m) / r + net_cash) / sh)
-        epv_bad = (nopat_of((min(margins) + mean(margins)) / 2) / r + net_cash) / sh
+            setattr(v, attr, (nopat_of(m, epv_rev) / r + net_cash) / sh)
+        epv_bad = (nopat_of((min(margins) + mean(margins)) / 2, epv_rev) / r + net_cash) / sh
     elif s.ebit is not None:
         nopat = s.ebit * (1 - p.tax_rate) if s.ebit > 0 else s.ebit
         v.epv = v.epv_low = (nopat / r + net_cash) / sh
@@ -273,6 +286,9 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
 
     g = _growth(f)
     g = 0.0 if g is None else min(max(g, p.growth_floor), p.growth_cap)
+    # past sales growth barely persists (Chan, Karceski & Lakonishok 2003): assume it fades halfway to the
+    # long-run rate
+    g = (g + tg) / 2
     v.growth = g
     g_bull = min(g + spread, p.growth_cap + spread)
     g_bear = max(g - spread, p.growth_floor - spread)
@@ -357,14 +373,25 @@ def _value(f: Fundamentals, s: Snapshot, p: Profile, kind: str = "operating") ->
             v.base = mean([v.base, anchor])
             lows.append(anchor)
             v.notes.append("Cash generation lags reported profit: the estimate is pulled halfway toward the cash-flow value")
+        if cyclical and v.epv and v.epv > 0 and v.base > v.epv:
+            v.base = v.epv            # a cyclical at its peak: growth from the trough is not growth
         v.bull = max([x for x in (v.epv, growth_bull, v.base) if x is not None])
         v.bear = max(min(lows), floor) if lows else floor
     elif (v.tangible_bv_ps or 0) > 0:
         v.method = "assets"
-        v.base = v.tangible_bv_ps
-        v.bull = v.tangible_bv_ps
+        v.base = v.bull = v.tangible_bv_ps
         v.bear = floor
         v.notes.append("No earnings power: valued on tangible book value, with net current assets as the floor")
+        if oe is not None and oe < 0:
+            burn = -oe / sh_all
+            v.base = v.tangible_bv_ps - 2 * burn
+            v.bear = max((v.ncav_ps or 0.0) - burn, 0.0)
+            v.notes.append(f"Burning about ${burn:,.2f} a share a year: the estimate takes two years of burn off "
+                           "tangible book, and the bad case one year off net current assets")
+            if v.base <= 0:
+                v.notes.append("Nothing left after two years of cash burn: not valued")
+                v.base = None
+                return v
     else:
         v.notes.append("No positive earnings, cash flow or tangible assets to value")
         return v

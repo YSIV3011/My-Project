@@ -120,11 +120,11 @@ def main(argv: list[str] | None = None) -> int:
             print("No price: pass --price or set up a price feed (see README).", file=sys.stderr)
             return 1
         f = extract(sec.companyfacts(co["cik"]))
-        snap = snapshot(f, price)
         sic = sec.submissions(co["cik"]).get("sic")
         sic = int(sic) if sic else None
+        snap = snapshot(f, price, sic=sic)
         k = sector_kind(sic, f.investment_company)
-        val = value(f, snap, p, kind=k)
+        val = value(f, snap, p, kind=k, sic=sic)
         verdict = judge(snap, val, 0.0, p, sic=sic, kind=k)
         print(json.dumps({"ticker": t, "name": co["name"], "price": price, "verdict": verdict.to_dict(),
                           "valuation": val.to_dict(),

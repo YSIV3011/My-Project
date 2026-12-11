@@ -30,7 +30,7 @@ from .verdict import judge
 ORDER = {"SELL": 0, "TRIM": 1, "REVIEW": 2, "ADD": 3, "HOLD": 4}
 METRIC_KEYS = ("ev_ebit", "fcf_yield", "earnings_yield", "pe", "pb", "ptb", "roic", "op_margin",
                "interest_coverage", "net_debt_ebitda", "current_ratio", "debt_to_equity", "fscore",
-               "fscore_detail", "altman_z", "market_cap", "revenue", "ebit", "owner_earnings", "cash", "debt",
+               "fscore_detail", "altman_z", "altman_model", "market_cap", "revenue", "ebit", "owner_earnings", "cash", "debt",
                "incremental_roic")
 
 
@@ -102,8 +102,8 @@ def _analyse(pos: dict, co: dict, sec: SecClient, p: Profile) -> None:
         return
     sic = int(sub["sic"]) if sub.get("sic") else None
     k = sector_kind(sic, f.investment_company)
-    s = snapshot(f, price)
-    v = value(f, s, p, kind=k)
+    s = snapshot(f, price, sic=sic)
+    v = value(f, s, p, kind=k, sic=sic)
     verdict = judge(s, v, pos["weight"] or 0.0, p, sic=sic, kind=k)
     pos.update(sic=sic, sector=broad(sic),
                action=verdict.action, reasons=verdict.reasons, warnings=verdict.warnings,

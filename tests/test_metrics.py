@@ -95,3 +95,15 @@ def test_small_research_budgets_are_left_alone(company):
     from valuehunter.metrics import rd_capital
     assert rd_capital(company(n_years=5, rd=5)) is None          # 0.5% of revenue
     assert rd_capital(company(n_years=1, rd=100)) is None        # one year isn't a history
+
+
+def test_non_manufacturers_get_altmans_z_double_prime(company):
+    from valuehunter.verdict import z_zone
+    s = snapshot(company(), price=20.0, sic=4911)               # an electric utility
+    ta = 1200
+    expected = 6.56 * 200 / ta + 3.26 * 300 / ta + 6.72 * 150 / ta + 1.05 * 700 / 500
+    assert s.altman_model == "Z''" and s.altman_z == pytest.approx(expected)
+    m = snapshot(company(), price=20.0, sic=3577)
+    assert m.altman_model == "Z"
+    assert z_zone(1.5, "Z''") == "grey" and z_zone(1.5, "Z") == "distress"
+    assert z_zone(1.0, "Z''") == "distress" and z_zone(2.7, "Z''") == "safe"

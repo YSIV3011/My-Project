@@ -20,6 +20,16 @@ def kind(sic: int | None, investment_company: bool = False) -> str:
     return "operating"
 
 
+# Industries whose sales swing with the economic cycle: mining and oil & gas, homebuilding, paper, basic
+# chemicals, refining, primary metals and car makers. At a cycle peak their sales and margins are both high.
+_CYCLICAL = ((1000, 1499), (1520, 1531), (2600, 2699), (2810, 2829), (2860, 2869), (2900, 2999),
+             (3300, 3399), (3710, 3716))
+
+
+def is_cyclical(sic: int | None) -> bool:
+    return sic is not None and any(lo <= sic <= hi for lo, hi in _CYCLICAL)
+
+
 def uses_altman(sic: int | None) -> bool:
     """Altman Z was built on manufacturers; it says nothing useful about insurers or lenders."""
     return sic is None or not (6000 <= sic <= 6799)

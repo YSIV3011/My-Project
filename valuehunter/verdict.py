@@ -8,6 +8,15 @@ from .sectors import kind as sector_kind, uses_altman
 
 DISTRESS_Z = 1.81
 SAFE_Z = 2.99
+Z_CUTS = {"Z": (DISTRESS_Z, SAFE_Z), "Z''": (1.1, 2.6)}   # (distress below, safe above) per Altman model
+
+
+def z_zone(z: float | None, model: str | None = "Z") -> str | None:
+    """distress, grey or safe, using the cut-offs of the Altman model the score came from."""
+    if z is None:
+        return None
+    lo, hi = Z_CUTS.get(model or "Z", Z_CUTS["Z"])
+    return "distress" if z < lo else "grey" if z < hi else "safe"
 
 
 @dataclass
@@ -36,8 +45,11 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
     warnings: list[str] = []
     kind = kind or sector_kind(sic)
     z = getattr(s, "altman_z", None) if uses_altman(sic) else None
+    zm = getattr(s, "altman_model", "Z") or "Z"
+    zone = z_zone(z, zm)
+    zl = "Altman Z''" if zm == "Z''" else "Altman Z"
     fs = getattr(s, "fscore", None)
-    distressed = z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore)
+    distressed = zone == "distress" and (fs is None or fs <= p.weak_fscore)
 
     if kind == "skip":
         return Verdict("REVIEW", ["Fund, trust, REIT or property company: earnings-power and cash-flow models "
@@ -47,10 +59,10 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
                                   "or tangible assets). Check the latest filings by hand."], warnings)
 
     price = s.price
-    if z is not None and z < DISTRESS_Z and not distressed:
-        warnings.append(f"Altman Z {z:.1f} is in the distress zone, though the F-score ({fs}/9) is holding up")
-    elif z is not None and z < SAFE_Z:
-        warnings.append(f"Balance sheet in the grey zone (Altman Z {z:.1f})")
+    if zone == "distress" and not distressed:
+        warnings.append(f"{zl} {z:.1f} is in the distress zone, though the F-score ({fs}/9) is holding up")
+    elif zone == "grey":
+        warnings.append(f"Balance sheet in the grey zone ({zl} {z:.1f})")
     if fs is not None and fs <= p.weak_fscore and not distressed:
         warnings.append(f"Fundamentals weakening (F-score {fs}/9)")
     nde = getattr(s, "net_debt_ebitda", None) if kind == "operating" else None
@@ -88,7 +100,7 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
 
     # 2. risk out of proportion to the return left
     if distressed:
-        msg = (f"Signs of financial distress: Altman Z {z:.1f} with F-score "
+        msg = (f"Signs of financial distress: {zl} {z:.1f} with F-score "
                f"{'n/a' if fs is None else f'{fs}/9'}")
         if v.upside < p.distress_upside_ok:
             return Verdict("SELL", [f"{msg}, and only {_pct(v.upside)} upside to the estimated value."], warnings)
@@ -119,7 +131,8 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
 
     # 4. add
     quality_ok = fs is None or fs >= p.min_fscore_add
-    if v.margin_of_safety >= p.add_mos and quality_ok and not distressed and v.downside <= p.max_loss:
+    burning = oe is not None and oe < 0
+    if v.margin_of_safety >= p.add_mos and quality_ok and not distressed and v.downside <= p.max_loss and not burning:
         fs_txt = "" if fs is None else f", F-score {fs}/9"
         return Verdict("ADD", [f"Trading {v.margin_of_safety:.0%} below the estimated value {_money(v.base)}"
                                f" ({_pct(v.upside)} upside{fs_txt})."], warnings)
@@ -128,4 +141,6 @@ def judge(s, v, weight: float, p: Profile, sic: int | None = None, kind: str | N
               f"({_pct(v.upside)} upside)")
     if v.margin_of_safety >= p.add_mos and not quality_ok:
         reason += f", but the F-score ({fs}/9) is too weak to add more"
+    elif v.margin_of_safety >= p.add_mos and burning:
+        reason += ", but it is burning cash, so not adding until cash flow turns positive"
     return Verdict("HOLD", [reason + "."], warnings)

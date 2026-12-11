@@ -37,14 +37,18 @@ def test_range_is_ordered_and_margin_of_safety(company):
 def test_growth_is_clamped(company):
     f = company(years={2023: {"revenue": 100}, 2025: {"revenue": 1000}})
     v = value(f, snapshot(f, price=10.0), P)
-    assert v.growth == pytest.approx(P.growth_cap)
+    assert v.growth == pytest.approx((P.growth_cap + P.terminal_growth) / 2)   # capped, then faded
 
 
-def test_loss_maker_is_valued_on_assets(company):
+def test_loss_maker_is_valued_on_assets_less_its_cash_burn(company):
+    from valuehunter.valuation import owner_earnings
     f = company(operating_income=-50, net_income=-60, ocf=-20)
-    v = value(f, snapshot(f, price=3.0), P)
+    s = snapshot(f, price=3.0)
+    v = value(f, s, P)
+    burn = -owner_earnings(f, s, P)
+    assert burn > 0
     assert v.method == "assets"
-    assert v.base == pytest.approx((700 - 50 - 30) / 100)
+    assert v.base == pytest.approx((700 - 50 - 30 - 2 * burn) / 100)   # two years of burn off tangible book
     assert v.bear == pytest.approx(0.0)  # NCAV is negative here
 
 
@@ -211,3 +215,26 @@ def test_rising_research_spending_counts_as_investment(company):
     assert v.rd_adjusted is True and v0.rd_adjusted is False
     assert v.base >= v0.base
     assert any("Research spending treated as investment" in n for n in v.notes)
+
+
+def test_terminal_value_assumes_at_most_a_15pct_return_on_new_investment():
+    a = value_driver(100, g=0.0, ronic=0.50, r=0.10, tg=0.025)
+    b = value_driver(100, g=0.0, ronic=0.90, r=0.10, tg=0.025)
+    assert abs(a - b) / a < 0.005          # beyond 15% the return no longer changes the terminal value
+
+
+def test_past_growth_fades_halfway_to_the_long_run_rate(company):
+    f = company(years={2023: {"revenue": 826.4}, 2024: {"revenue": 909.1}})   # about 10% a year
+    v = value(f, snapshot(f, price=10.0), P)
+    assert v.growth == pytest.approx((0.10 + P.terminal_growth) / 2, abs=0.002)
+
+
+def test_cyclical_at_a_peak_is_valued_on_average_sales_and_never_above_earnings_power(company):
+    peak = company(n_years=5, years={2021: {"revenue": 500}, 2022: {"revenue": 600}, 2023: {"revenue": 700},
+                                     2024: {"revenue": 800}})
+    s = snapshot(peak, price=10.0, sic=3312)                       # steel works
+    v = value(peak, s, P, sic=3312)
+    plain = value(peak, snapshot(peak, price=10.0, sic=3577), P, sic=3577)
+    assert v.epv < plain.epv                                     # average sales, not this year's peak
+    assert v.base <= v.epv + 1e-9
+    assert any("cycl" in n.lower() for n in v.notes)

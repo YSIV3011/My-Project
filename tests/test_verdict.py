@@ -131,3 +131,15 @@ def test_expensive_compounder_is_trimmed_not_sold():
     assert judge(snap(price=12), v, weight=0.05, p=P).action == "SELL"
     v.implied_return, v.ronic = 0.085, 0.12      # ordinary business at the same price: sell
     assert judge(snap(price=12), v, weight=0.05, p=P).action == "SELL"
+
+
+def test_never_add_while_burning_cash():
+    v = judge(snap(owner_earnings=-50.0), val(base=20.0, bear=9.5), 0.02, P)
+    assert v.action != "ADD"
+    assert any("cash" in r.lower() for r in v.reasons + v.warnings)
+
+
+def test_distress_uses_the_cutoff_of_the_model_used():
+    s = snap(altman_z=1.5, altman_model="Z''", fscore=2)
+    v = judge(s, val(base=11.0, bear=9.5), 0.05, P, sic=4911)
+    assert v.action != "SELL" or "distress" not in " ".join(v.reasons).lower()

@@ -5,7 +5,7 @@ of them is more reassuring than any single model; disagreement is a reason to lo
 """
 from __future__ import annotations
 
-from .verdict import DISTRESS_Z, is_financial
+from .verdict import is_financial, z_zone
 
 NO_DATA = "Not enough data for this check."
 NO_HISTORY = "Not enough price history to judge the trend."
@@ -121,7 +121,7 @@ def _quality(item):
     fin = is_financial(_g(item, "sic")) or item.get("sector") == "Financials"
     if r is not None and r < 0.08:
         return _check("Quality and safety", src, "disagree", f"Return on capital {r:.0%} is below 8%: a weak business.")
-    if z is not None and z < DISTRESS_Z and not fin:
+    if z_zone(z, _g(item, "altman_model")) == "distress" and not fin:
         return _check("Quality and safety", src, "disagree", f"Altman Z {z:.1f}: in the distress zone.")
     if None in (r, nd, beta):
         return _check("Quality and safety", src, "neutral", NO_DATA)

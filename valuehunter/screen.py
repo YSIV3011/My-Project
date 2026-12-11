@@ -17,7 +17,7 @@ from .prices import Quote
 from .sec import SecClient, SecError
 from .valuation import VALUATION_KEYS, value
 from .sectors import broad, kind as sector_kind
-from .verdict import DISTRESS_Z, SAFE_Z, judge
+from .verdict import Z_CUTS, judge, z_zone
 
 LISTED = {"NYSE", "Nasdaq", "CBOE", "TXSE"}
 
@@ -123,6 +123,14 @@ def _clamp(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
+def _safety(z: float | None, model: str | None) -> float:
+    """0-1 from the Altman score, placed within its own model's zones (distress cut ~0.27, safe cut ~0.66)."""
+    if z is None:
+        return 0.5
+    lo, hi = Z_CUTS.get(model or "Z", Z_CUTS["Z"])
+    return _clamp(0.27 + 0.39 * (z - lo) / (hi - lo))
+
+
 def rank(cands: list[dict], p: Profile) -> list[dict]:
     lo, hi = math.log10(p.mcap_min), math.log10(p.mcap_max)
     w = p.weights
@@ -131,7 +139,7 @@ def rank(cands: list[dict], p: Profile) -> list[dict]:
             "value": 0.6 * _clamp((c.get("mos") or 0) / 0.8) + 0.4 * _clamp((c.get("oe_yield") or 0) / 0.20),
             "quality": 0.6 * ((c["fscore"] / 9) if c.get("fscore") is not None else 0.5)
                        + 0.4 * _clamp((c.get("roic") or 0) / 0.30),
-            "safety": _clamp(((c["altman_z"] - 1.0) / 3.0)) if c.get("altman_z") is not None else 0.5,
+            "safety": _safety(c.get("altman_z"), c.get("altman_model")),
             "size": _clamp(1 - (math.log10(max(c["market_cap"], 1)) - lo) / (hi - lo)),
         }
         c["score_parts"] = {k: round(v, 3) for k, v in parts.items()}
@@ -184,16 +192,17 @@ def _stage2_one(c: dict, p: Profile, facts_for, sic_for) -> dict | None:
         return None  # banks, insurers, funds and lenders: the screen's cheapness tests don't fit
     if p.exclude_partnerships and f.partnership:
         return None  # listed partnerships: heavy US withholding on sales and payouts for a non-US owner
-    s = snapshot(f, c["price"])
-    v = value(f, s, p)
+    s = snapshot(f, c["price"], sic=sic)
+    v = value(f, s, p, sic=sic)
     if v.base is None or v.margin_of_safety is None or v.margin_of_safety < p.screen_min_mos:
         return None
     if v.downside > p.max_loss:
         return None
     z, fs = s.altman_z, s.fscore
-    if z is not None and z < DISTRESS_Z and (fs is None or fs <= p.weak_fscore):
+    zone = z_zone(z, s.altman_model)
+    if zone == "distress" and (fs is None or fs <= p.weak_fscore):
         return None
-    if not p.allow_grey_zone and (z is None or z < SAFE_Z):
+    if not p.allow_grey_zone and zone != "safe":
         return None
     verdict = judge(s, v, weight=0.0, p=p, sic=sic, kind="operating")
     if verdict.action == "SELL":
@@ -202,7 +211,7 @@ def _stage2_one(c: dict, p: Profile, facts_for, sic_for) -> dict | None:
         "ticker": c["ticker"], "name": f.name or c["name"], "cik": c["cik"], "exchange": c["exchange"],
         "industry": industry, "sic": sic, "sector": broad(sic), "price": c["price"], "price_date": c["price_date"],
         "market_cap": s.market_cap, "mos": v.margin_of_safety, "upside": v.upside, "downside": v.downside,
-        "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z,
+        "oe_yield": s.fcf_yield, "fscore": fs, "roic": s.roic, "altman_z": z, "altman_model": s.altman_model,
         "valuation": {k: getattr(v, k) for k in VALUATION_KEYS},
         "metrics": {k: getattr(s, k) for k in ("ev_ebit", "pe", "pb", "ptb", "op_margin", "interest_coverage",
                                                 "net_debt_ebitda", "current_ratio", "period_end")},

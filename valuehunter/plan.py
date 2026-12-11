@@ -3,7 +3,7 @@ Analysis only: the plan is a suggestion for the owner, never an order."""
 from __future__ import annotations
 
 from .config import Profile
-from .verdict import DISTRESS_Z, SAFE_Z
+from .verdict import z_zone
 
 
 def _g(item: dict, key: str):
@@ -24,10 +24,11 @@ def conviction(item: dict) -> tuple[float, list[str]]:
     elif fs is not None and fs <= 3:
         c -= 0.25
         why.append(f"weak F-score ({fs}/9)")
-    if z is not None and z < DISTRESS_Z:
+    zone = z_zone(z, _g(item, "altman_model"))
+    if zone == "distress":
         c -= 0.2
         why.append(f"distress-zone Altman Z ({z:.1f})")
-    elif z is not None and z < SAFE_Z:
+    elif zone == "grey":
         c -= 0.05
     mos = _g(item, "margin_of_safety") if _g(item, "margin_of_safety") is not None else item.get("mos")
     if mos is not None and mos > 0.6:

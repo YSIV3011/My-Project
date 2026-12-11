@@ -81,6 +81,7 @@ class Snapshot:
     fscore: int | None = None
     fscore_detail: dict | None = None
     altman_z: float | None = None
+    altman_model: str = "Z"          # "Z" for manufacturers, "Z''" (no sales term) for everyone else
     capex_estimated: bool = False
     parent_share: float = 1.0
 
@@ -88,7 +89,7 @@ class Snapshot:
         return asdict(self)
 
 
-def snapshot(f: Fundamentals, price: float) -> Snapshot:
+def snapshot(f: Fundamentals, price: float, sic: int | None = None) -> Snapshot:
     shares = f.shares()
     mcap = price * shares if shares else None
     cash = (f.at_balance("cash") or 0.0) + (f.at_balance("short_investments") or 0.0)
@@ -137,7 +138,8 @@ def snapshot(f: Fundamentals, price: float) -> Snapshot:
         s.parent_share = ni / pl
     s.incremental_roic = incremental_roic(f)
     s.fscore, s.fscore_detail = piotroski(f)
-    s.altman_z = altman_z(s)
+    s.altman_model = altman_model(sic)
+    s.altman_z = altman_z(s, s.altman_model)
     return s
 
 
@@ -166,9 +168,23 @@ def incremental_roic(f, years: int = 3) -> float | None:
     return d_nopat / d_ic
 
 
-def altman_z(s: Snapshot) -> float | None:
-    """Original Altman Z: < 1.81 distress, 1.81-2.99 grey zone, > 2.99 safe."""
+def altman_model(sic: int | None) -> str:
+    """Altman built the original Z on manufacturers (SIC 2000-3999). For other companies he recommends Z'',
+    which drops the sales term that penalises asset-heavy service firms such as utilities."""
+    return "Z" if sic is None or 2000 <= sic <= 3999 else "Z''"
+
+
+def altman_z(s: Snapshot, model: str = "Z") -> float | None:
+    """Original Z: < 1.81 distress, 1.81-2.99 grey, > 2.99 safe.
+    Z'' (Altman 1995, non-manufacturers): < 1.1 distress, 1.1-2.6 grey, > 2.6 safe."""
     ta = s.total_assets
+    if model == "Z''":
+        need = (ta, s.current_assets, s.current_liabilities, s.retained_earnings, s.ebit, s.equity,
+                s.total_liabilities)
+        if any(v is None for v in need) or not ta or ta <= 0 or not s.total_liabilities:
+            return None
+        return (6.56 * (s.current_assets - s.current_liabilities) / ta + 3.26 * s.retained_earnings / ta
+                + 6.72 * s.ebit / ta + 1.05 * s.equity / s.total_liabilities)
     need = (ta, s.current_assets, s.current_liabilities, s.retained_earnings, s.ebit,
             s.market_cap, s.total_liabilities, s.revenue)
     if any(v is None for v in need) or not ta or ta <= 0 or not s.total_liabilities:
